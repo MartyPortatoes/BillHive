@@ -74,7 +74,26 @@
     const diff = (Date.UTC(year, month - 1, day) - today) / 86400000;
     return {day, urgency: diff < 0 ? 'overdue' : diff <= 3 ? 'soon' : 'upcoming'};
   }
-  const math = {distribute, percentages, shareHint, dueDate, nonnegative, add};
+  // Only an explicit household month can select historical results. Never
+  // substitute the date a client was installed, or guess a missing receipt.
+  function historical(settings, key) {
+    const valid = value => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+    const start = settings?.billCalculationCutover;
+    return valid(start) && valid(key) && key < start;
+  }
+
+  function legacyPercentages(lines, total, precision) {
+    return lines.map(line => {
+      const weight = parts(line.value);
+      const amount = parts(total);
+      const power = precision - 2 - weight.scale - amount.scale;
+      const product = weight.digits * amount.digits;
+      const divisor = 10n ** BigInt(Math.max(0, -power));
+      return Number((product * 10n ** BigInt(Math.max(0, power)) + divisor / 2n) / divisor) / 10 ** precision;
+    });
+  }
+
+  const math = {historical, legacyPercentages, distribute, percentages, shareHint, dueDate, nonnegative, add};
   if (typeof module !== 'undefined' && module.exports) module.exports = math;
   else root.BHBillMath = math;
 })(globalThis);

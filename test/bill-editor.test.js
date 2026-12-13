@@ -169,3 +169,44 @@ test('checklist treats synchronized labels as text and exposes check state to ke
   ctx.renderChecklist();
   assert.equal(restored,true);
 });
+
+test('shared household fixtures exercise owner and guest balances at and after cutover',()=>{
+  for(const item of require('./fixtures/household-bills.json')) {
+    const {scope,month,bill}=fixture();
+    const people=['me','alice','bob'];
+    scope.S.people=people.map(id=>({id,name:id}));
+    bill.lines=item.values.map((value,n)=>({id:'l'+n,personId:people[n],value,coveredById:item.cover&&n===1?'bob':null}));
+    bill.splitType=item.fixed?'fixed':'pct';
+    bill.remainderLineId='l1';
+    bill.paidById=item.payer;
+    month.totals.water=item.total;
+    if(item.fixed) month.amounts.water={l0:item.values[0]};
+    scope.S.settings={billCalculationCutover:'2027-01'};
+    scope._currFmt=new Intl.NumberFormat('en',{style:'currency',currency:item.currency});
+    const scale=10**scope.currencyDigits();
+    for(const key of ['2027-01','2027-02']){
+      scope.S.monthly={[key]:month}; scope.monthKey=()=>key;
+      const guest=owes(scope.S.people,[bill],month,item.currency,scope.S.settings,key);
+      const split=scope.computeBillSplit(bill);
+      const owner=scope.computePersonOwes();
+      assert.deepEqual(item.allocation.map((_,n)=>Math.round(split[people[n]]*scale)),item.allocation,item.name);
+      for(const source of [owner,guest])assert.deepEqual(people.slice(1).map(id=>Math.round((source[id]?.total||0)*scale)),item.balances,item.name);
+    }
+  }
+});
+
+test('a historical snapshot and amountless receipt survive the household cutover',()=>{
+  const {scope,bill,month}=fixture();
+  month.totals.water=1800;
+  month.payReceived={guest:true};
+  month._owes={guest:599.94};
+  scope.S.settings={billCalculationCutover:'2027-01'};
+  scope.S.monthly={'2026-12':month};
+  scope.monthKey=()=>'2026-12';
+  const initial=JSON.stringify(month);
+  assert.equal(scope.computePersonOwes().guest.total,599.94);
+  assert.equal(owes(scope.S.people,[bill],month,'USD',scope.S.settings,'2026-12').guest.total,599.94);
+  assert.equal(owes(scope.S.people,[bill],month,'USD',scope.S.settings,'2027-01').guest.total,900);
+  assert.equal(JSON.stringify(month),initial);
+  assert.deepEqual(math.legacyPercentages([{value:33.33},{value:33.33},{value:33.34}],1800,2),[599.94,599.94,600.12]);
+});

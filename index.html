@@ -1622,7 +1622,12 @@ function addMoney(a, b) {
   return BHBillMath.add(a, b, currencyDigits());
 }
 
+function historicalMonth() {
+  return !!S.settings?.billCalculationCutover && BHBillMath.historical(S.settings, monthKey());
+}
+
 function percentageAmounts(lines, total) {
+  if (historicalMonth()) return BHBillMath.legacyPercentages(lines, total, currencyDigits());
   return BHBillMath.percentages(lines, total, currencyDigits());
 }
 
@@ -1664,7 +1669,9 @@ function computeBillSplit(bill) {
 // What does each person owe ME across all bills?
 function computePersonOwes() {
   const owes = Object.create(null);
-  S.people.forEach(p => owes[p.id] = { total:0, bills:[] });
+  const saved = historicalMonth() && S.monthly[monthKey()]?._owes;
+  S.people.forEach(p => owes[p.id] = {total:saved && Number.isFinite(saved[p.id]) ? saved[p.id] : 0, bills:[]});
+  if (saved) return owes;
 
   S.bills.forEach(bill => {
     const split = computeBillSplit(bill);
@@ -1696,6 +1703,7 @@ function computePersonOwes() {
 
 // What I pay total
 function computeMyTotal() {
+  if (historicalMonth() && Number.isFinite(S.monthly[monthKey()]?._myTotal)) return S.monthly[monthKey()]._myTotal;
   let total = 0;
   S.bills.forEach(bill => {
     const split = computeBillSplit(bill);
@@ -1721,10 +1729,15 @@ function setPaymentReceived(personId, received, key = monthKey()) {
   }
 }
 
-function recordPaymentRequest(personId, key = monthKey()) {
+function recordPaymentRequest(personId, key = monthKey(), amount, currency) {
   if (isPaymentReceived(personId, key)) return;
   if (!S.requestDates[key]) S.requestDates[key] = {};
   S.requestDates[key][personId] = new Date().toISOString();
+  if (Number.isFinite(amount) && amount > 0 && currency) {
+    S.settings.billRequestEvidence ||= {};
+    S.settings.billRequestEvidence[key] ||= {};
+    S.settings.billRequestEvidence[key][personId] = {date:S.requestDates[key][personId],amount,currency};
+  }
   save();
   renderReceiveCards();
   renderSummary();
@@ -4053,6 +4066,10 @@ function saveMonthSnapshot() {
   const k = monthKey();
   if (!S.monthly[k]) S.monthly[k] = { totals:{}, amounts:{} };
   S.monthly[k].totals ||= {}; S.monthly[k].amounts ||= {};
+  if (historicalMonth()) {
+    if (!_reloading) { saveMonthNow(k, S.monthly[k]); save(); }
+    return;
+  }
   S.monthly[k]._myTotal = computeMyTotal();
   const owes = computePersonOwes();
   S.monthly[k]._owes = {};
@@ -4420,10 +4437,15 @@ function reviewPaymentRequest(personId, action) {
   if (!S.requestDates[key]?.[personId]) return action(key);
   const recipient = JSON.stringify(person);
   const currency = getResolvedCurrency();
-  showConfirm('Already requested. Request ' + fmtCurrency(amount) + ' from ' + person.name + ' again?', ok => {
+  const requestedAt = S.requestDates[key][personId];
+  const previous = S.settings?.billRequestEvidence?.[key]?.[personId];
+  const known = previous?.date === requestedAt && previous.currency === currency && Number.isFinite(previous.amount);
+  const review = known ? (previous.amount === amount ? 'Already requested.' : 'Previously requested ' + fmtCurrency(previous.amount) + '. The balance changed.')
+    : 'Earlier request amount unavailable. Review the current balance.';
+  showConfirm(review + ' Request ' + fmtCurrency(amount) + ' from ' + person.name + ' again?', ok => {
     if (!ok) return;
     if (key !== monthKey() || isPaymentReceived(personId, key) ||
-        amount !== computePersonOwes()[personId]?.total || currency !== getResolvedCurrency() ||
+        requestedAt !== S.requestDates[key]?.[personId] || amount !== computePersonOwes()[personId]?.total || currency !== getResolvedCurrency() ||
         recipient !== JSON.stringify(getPerson(personId))) {
       toast('Details changed. Review the balance again.');
       return;
@@ -4440,6 +4462,7 @@ async function sendPersonSummary(personId, key) {
   const person = getPerson(personId);
   const owes = computePersonOwes();
   const d = owes[personId] || { total:0, bills:[] };
+  const requestCurrency = getResolvedCurrency();
   if (!person.email) {
     toast('Add an email address for ' + person.name + ' in Settings → People');
     return;
@@ -4468,7 +4491,7 @@ async function sendPersonSummary(personId, key) {
     const data = await res.json();
     if (res.ok) {
       markCheck('email_' + personId, key);
-      recordPaymentRequest(personId, key);
+      recordPaymentRequest(personId, key, d.total, requestCurrency);
       toast('✓ Email sent to ' + person.name + ' (' + person.email + ')');
       btns.forEach(b => { b.textContent = '✓ Sent'; b.style.color = 'var(--green)'; });
     } else {
@@ -4482,7 +4505,7 @@ async function sendPersonSummary(personId, key) {
         const body = buildPersonEmail(personId);
         const subject = encodeURIComponent('Bills for ' + monthLabelLong(key));
         window.open('mailto:' + encodeURIComponent(person.email).replace('%40','@') + '?subject=' + subject + '&body=' + encodeURIComponent(body), '_blank', 'noopener');
-        confirmRequestSent(personId, key, 'email');
+        confirmRequestSent(personId, key, 'email', d.total, requestCurrency);
         btns.forEach(b => { b.textContent = 'Send email'; b.disabled = false; });
       } else {
         toast('✗ Send failed: ' + (data.error || 'Unknown error'));
@@ -4559,11 +4582,11 @@ function openAppleCash(personId) {
   }
 }
 
-function confirmRequestSent(personId, key, method) {
+function confirmRequestSent(personId, key, method, amount, currency) {
   showConfirm('Did you send the request to ' + getPerson(personId).name + '?', sent => {
     if (!sent || isPaymentReceived(personId, key)) return;
     markCheck(method + '_' + personId, key);
-    recordPaymentRequest(personId, key);
+    recordPaymentRequest(personId, key, amount, currency);
   }, {okLabel:'Yes, sent'});
 }
 
@@ -4582,7 +4605,7 @@ function requestPayment(personId) {
       return;
     }
     open(personId);
-    confirmRequestSent(personId, key, method);
+    confirmRequestSent(personId, key, method, computePersonOwes()[personId]?.total, getResolvedCurrency());
   });
 }
 

@@ -739,7 +739,7 @@ function buildBillsInvitePayload(ownerUserId, personId) {
   const monthData = getMonthJSON(ownerUserId, monthKey);
   const ownerName = (people.find(p => p.id === 'me') || {}).name || 'Host';
   const settings = getStateJSON(ownerUserId, 'settings', {});
-  const owes = BillsInviteMoney.owes(people, bills, monthData, settings.currencyCode || 'USD');
+  const owes = BillsInviteMoney.owes(people, bills, monthData, settings.currencyCode || 'USD', settings, monthKey);
   const personOwes = owes[personId] || { total: 0, bills: [] };
 
   return {
@@ -781,7 +781,7 @@ function nativeBillsInvitePayload(ownerUserId,personId) {
     // must instead identify the host. Preserve the legacy data route separately.
     ownerPayment:{name:payload.ownerName,method:owner?.payMethod || 'none',id:owner?.payId || '',zelleUrl:owner?.zelleUrl || null},
     received:(Object.hasOwn(checklist[payload.monthKey] || {},`received_${personId}`)
-      ? checklist[payload.monthKey][`received_${personId}`] : month.received?.[personId]) === true,
+      ? checklist[payload.monthKey][`received_${personId}`] : (month.payReceived?.[personId] ?? month.received?.[personId])) === true,
     requestedAt:typeof dates[payload.monthKey]?.[personId]==='string'?dates[payload.monthKey][personId]:null};
 }
 

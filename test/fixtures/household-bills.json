@@ -1,0 +1,165 @@
+[
+  {
+    "name": "Fronted by Alice",
+    "currency": "USD",
+    "total": 60,
+    "values": [
+      50,
+      50
+    ],
+    "payer": "alice",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      3000,
+      3000
+    ],
+    "balances": [
+      -3000,
+      0
+    ]
+  },
+  {
+    "name": "Even thirds",
+    "currency": "USD",
+    "total": 1800,
+    "values": [
+      33.33,
+      33.33,
+      33.34
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      60000,
+      60000,
+      60000
+    ],
+    "balances": [
+      60000,
+      60000
+    ]
+  },
+  {
+    "name": "Covered by Bob",
+    "currency": "USD",
+    "total": 18,
+    "values": [
+      50,
+      50
+    ],
+    "payer": "me",
+    "cover": true,
+    "fixed": false,
+    "allocation": [
+      900,
+      0,
+      900
+    ],
+    "balances": [
+      0,
+      900
+    ]
+  },
+  {
+    "name": "Weighted tie",
+    "currency": "USD",
+    "total": 0.5,
+    "values": [
+      29,
+      71
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      15,
+      35
+    ],
+    "balances": [
+      35,
+      0
+    ]
+  },
+  {
+    "name": "Fixed remainder",
+    "currency": "USD",
+    "total": 80,
+    "values": [
+      18,
+      0
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": true,
+    "allocation": [
+      1800,
+      6200
+    ],
+    "balances": [
+      6200,
+      0
+    ]
+  },
+  {
+    "name": "Yen",
+    "currency": "JPY",
+    "total": 5,
+    "values": [
+      50,
+      50
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      2,
+      3
+    ],
+    "balances": [
+      3,
+      0
+    ]
+  },
+  {
+    "name": "Dinar",
+    "currency": "KWD",
+    "total": 0.003,
+    "values": [
+      50,
+      50
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      1,
+      2
+    ],
+    "balances": [
+      2,
+      0
+    ]
+  },
+  {
+    "name": "Four decimals",
+    "currency": "CLF",
+    "total": 0.0003,
+    "values": [
+      50,
+      50
+    ],
+    "payer": "me",
+    "cover": false,
+    "fixed": false,
+    "allocation": [
+      1,
+      2
+    ],
+    "balances": [
+      2,
+      0
+    ]
+  }
+]

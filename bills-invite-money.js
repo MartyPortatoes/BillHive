@@ -1,6 +1,6 @@
 'use strict';
 const Decimal = require('./decimal-json');
-const {distribute} = require('./public/bill-math');
+const {distribute,historical,legacyPercentages} = require('./public/bill-math');
 const {SyncError} = require('./sync-store');
 const max = value => value > 0n ? value : 0n;
 function digits(currency) {
@@ -37,7 +37,7 @@ function autoEven(weights) {
     return (delta < 0n ? -delta : delta) * 1000000n < 5001n * 100n * scale;
   });
 }
-function shares(bill, month, fractionDigits) {
+function shares(bill, month, fractionDigits, legacy) {
   const lines = Array.isArray(bill.lines) ? bill.lines : [];
   if (!lines.length) return [];
   const amounts = month.amounts?.[bill.id] || {};
@@ -51,15 +51,24 @@ function shares(bill, month, fractionDigits) {
   } else {
     const total = Decimal.units(financial(month.totals?.[bill.id] ?? 0),fractionDigits);
     const weights = lines.map(line => line.value ?? 0);
-    allocated = distribute(total, aligned(weights).values, autoEven(weights));
+    allocated = legacy
+      ? legacyPercentages(lines, month.totals?.[bill.id] ?? 0, fractionDigits).map(n => Decimal.units(n, fractionDigits))
+      : distribute(total, aligned(weights).values, autoEven(weights));
   }
   return lines.map((line,index) => ({line,payerId:line.coveredById || line.personId,units:allocated[index]}));
 }
-function owes(people,bills,month,currency) {
+function owes(people,bills,month,currency,settings,key) {
+  const legacy = historical(settings,key);
+  if (legacy && month._owes && typeof month._owes === 'object' && !Array.isArray(month._owes)) {
+    // A saved net balance is not an itemized collection or a receipt.
+    return Object.fromEntries(people.filter(p=>p.id!=='me').map(p=>[p.id,{
+      total: Object.hasOwn(month._owes,p.id) ? month._owes[p.id] : 0, bills:[]
+    }]));
+  }
   const fractionDigits = digits(currency), byPerson = {};
   for (const bill of Array.isArray(bills) ? bills : []) {
     const billPayer = bill.paidById || 'me';
-    for (const {line,payerId,units} of shares(bill,month,fractionDigits)) {
+    for (const {line,payerId,units} of shares(bill,month,fractionDigits,legacy)) {
       if (units <= 0n) continue;
       const personId = billPayer === 'me' ? payerId : billPayer;
       if (billPayer === 'me' && payerId === 'me' || billPayer !== 'me' && payerId !== 'me') continue;
