@@ -2590,37 +2590,45 @@ function expensePaidByAmounts(expense) {
   if (expense?.paidById && amount > 0) return { [expense.paidById]: amount };
   return {};
 }
-function tripMemberShare(trip, memberId) {
+function tripPrecision(trip) {
+  return new Intl.NumberFormat('en',{style:'currency',currency:tripCurrency(trip)}).resolvedOptions().maximumFractionDigits;
+}
+function tripExpenseUnits(trip, memberId, paid) {
+  const precision = tripPrecision(trip);
   return tripExpenses(trip).reduce((sum, expense) => {
-    const splitIds = expenseSplitIds(trip, expense);
-    if (!splitIds.includes(memberId) || splitIds.length === 0) return sum;
-    return sum + asNumber(expense.amount) / splitIds.length;
+    const payers = paid && Object.keys(expense.paidByAmounts || {}).length ? expense.paidByAmounts : expensePaidByAmounts(expense);
+    const ids = [...new Set(paid ? Object.keys(payers) : expenseSplitIds(trip, expense))].sort();
+    const index = ids.indexOf(memberId);
+    if (index < 0) return sum;
+    return sum + BHBillMath.tripAllocation(expense.amount, ids.map(id=>paid ? payers[id] : 1), precision)[index];
   }, 0);
+}
+function tripMemberShare(trip, memberId) {
+  return tripExpenseUnits(trip, memberId, false) / 10 ** tripPrecision(trip);
 }
 function tripMemberPaid(trip, memberId) {
-  return tripExpenses(trip).reduce((sum, expense) => {
-    const paid = expensePaidByAmounts(expense);
-    return sum + asNumber(paid[memberId]);
-  }, 0);
+  return tripExpenseUnits(trip, memberId, true) / 10 ** tripPrecision(trip);
 }
-function tripSettlementAdjustment(trip, memberId) {
+function tripBalanceUnits(trip, memberId) {
+  const precision = tripPrecision(trip);
+  const initial = tripExpenseUnits(trip, memberId, true) - tripExpenseUnits(trip, memberId, false);
   return tripSettlements(trip).filter(row=>!row.voidedById).reduce((sum, settlement) => {
-    const amount = asNumber(settlement.amount);
+    const amount = BHBillMath.tripAllocation(settlement.amount,[1],precision)[0];
     if (settlement.fromMemberId === memberId) return sum + amount;
     if (settlement.toMemberId === memberId) return sum - amount;
     return sum;
-  }, 0);
+  }, initial);
 }
 function tripMemberBalance(trip, memberId) {
-  return tripMemberPaid(trip, memberId) - tripMemberShare(trip, memberId) + tripSettlementAdjustment(trip, memberId);
+  return tripBalanceUnits(trip, memberId) / 10 ** tripPrecision(trip);
 }
 function tripSuggestedSettlements(trip) {
   const creditors = [];
   const debtors = [];
   tripMembers(trip).forEach(member => {
-    const balance = tripMemberBalance(trip, member.id);
-    if (balance > 0.01) creditors.push({ memberId:member.id, amount:balance });
-    if (balance < -0.01) debtors.push({ memberId:member.id, amount:-balance });
+    const balance = tripBalanceUnits(trip, member.id);
+    if (balance > 0) creditors.push({ memberId:member.id, amount:balance });
+    if (balance < -0) debtors.push({ memberId:member.id, amount:-balance });
   });
   creditors.sort((a, b) => b.amount - a.amount);
   debtors.sort((a, b) => b.amount - a.amount);
@@ -2628,11 +2636,11 @@ function tripSuggestedSettlements(trip) {
   let i = 0, j = 0;
   while (i < debtors.length && j < creditors.length) {
     const amount = Math.min(debtors[i].amount, creditors[j].amount);
-    if (amount > 0.01) out.push({ fromMemberId:debtors[i].memberId, toMemberId:creditors[j].memberId, amount });
+    if (amount > 0) out.push({ fromMemberId:debtors[i].memberId, toMemberId:creditors[j].memberId, amount:amount / 10 ** tripPrecision(trip) });
     debtors[i].amount -= amount;
     creditors[j].amount -= amount;
-    if (debtors[i].amount <= 0.01) i++;
-    if (creditors[j].amount <= 0.01) j++;
+    if (debtors[i].amount <= 0) i++;
+    if (creditors[j].amount <= 0) j++;
   }
   return out;
 }
@@ -3145,11 +3153,12 @@ function recordTripSettlementWeb(tripId, fromMemberId, toMemberId, amount, repla
   const trip = findTrip(tripId);
   if (!trip || trip.isArchived || !fromMemberId || !toMemberId || !(Number(amount)>0) || !Number.isFinite(Number(amount))) return;
   const currency = tripCurrency(trip);
-  const digits = new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits;
+  const digits = tripPrecision(trip);
   if (Number(Number(amount).toFixed(digits)) !== Number(amount)) { toast('Check the decimal places for this currency.'); return; }
   const rows = tripSettlements(trip);
   const original = rows.find(row=>row.id===replacesId);
   if (replacesId && (!original || original.voidedById)) return;
+  if (original && Number(original.amount) === Number(amount)) { toast('Enter a different amount.'); return; }
   const prior = rows.findLast(row=>row.id!==replacesId && !row.voidedById && row.fromMemberId===fromMemberId &&
     row.toMemberId===toMemberId && Number(row.amount)===Number(amount));
   const recorded = JSON.stringify(rows);
@@ -3301,13 +3310,17 @@ function renderTripEditor(trip) {
     </div>`;
   }).join('') : `<div class="mode-empty-inline">No open settlements right now.</div>`;
 
+  const linkedLabel = id => {
+    const target = tripSettlements(trip).find(row=>row.id===id);
+    return target ? fmtCurrencyFor(target.amount,currency) + ' on ' + shortDate(target.settledAtISO) : id;
+  };
   const settlementRows = tripSettlements(trip).length ? tripSettlements(trip).map(s => {
     const from = tripMember(trip, s.fromMemberId);
     const to = tripMember(trip, s.toMemberId);
     return `<div class="mode-person-row">
       <div>
         <div class="mode-row-name">${esc(from.name)} paid ${esc(to.name)}</div>
-        <div class="mode-row-sub">${esc(shortDate(s.settledAtISO))}${s.voidedById ? ' · Voided · replaced by ' + esc(s.voidedById) : ''}${s.replacesId ? ' · Replaces ' + esc(s.replacesId) : ''}</div>
+        <div class="mode-row-sub">${esc(shortDate(s.settledAtISO))}${s.voidedById ? ' · Voided · replaced by ' + esc(linkedLabel(s.voidedById)) : ''}${s.replacesId ? ' · Replaces ' + esc(linkedLabel(s.replacesId)) : ''}</div>
       </div>
       <div class="mode-row-val">${fmtCurrencyFor(s.amount, currency)}</div>
       ${s.voidedById || trip.isArchived ? '' : `<button class="btn btn-ghost btn-xs" data-click="removeTripSettlement('${trip.id}','${s.id}')">Correct</button>`}

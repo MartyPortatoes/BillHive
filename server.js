@@ -878,7 +878,8 @@ app.put('/public/trip/invite/:token/trip', publicLimiter, (req, res) => {
     const context = guestSync.context(current);
     guestSync.requireAccess(context);
     const original = context.trip;
-    const merged = mergeChanges(publicTripShape(base), publicTripShape(edited), publicTripShape(original));
+    const projected = publicTripShape(original);
+    const merged = mergeChanges(publicTripShape(base), publicTripShape(edited), projected);
     const creator = creatorMemberId(original);
     if (edited.creatorMemberId && edited.creatorMemberId !== creator || !merged.members.some(member => member.id === creator))
       throw new SyncError(403,'TRIP_CREATOR_PROTECTED','The trip creator cannot be removed or replaced.');
@@ -894,7 +895,13 @@ app.put('/public/trip/invite/:token/trip', publicLimiter, (req, res) => {
     merged.members = merged.members.map(member => ({...member,
       linkedPersonId:(original.members || []).find(previous => previous.id === member.id)?.linkedPersonId ?? null}));
     for (const key of ['expenses','itinerary','settlements','checklistItems']) {
-      merged[key] = (merged[key] || []).map(row => ({...(original[key] || []).find(old => old.id === row.id), ...row}));
+      // Projection fills defaults for old clients. Keep unchanged stored rows
+      // byte-for-byte so a notes edit cannot claim another person's expense.
+      merged[key] = (merged[key] || []).map(row => {
+        const stored = (original[key] || []).find(old => old.id === row.id);
+        const publicRow = projected[key].find(old => old.id === row.id);
+        return stored && Decimal.canonical(row) === Decimal.canonical(publicRow) ? stored : {...stored, ...row};
+      });
     }
     const updated = {...original, ...merged, id:original.id, ownerId:original.ownerId};
     // A changed balance invalidates dated requests; a retry of an unchanged merge does not.

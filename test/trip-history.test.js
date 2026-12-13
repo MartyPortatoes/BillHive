@@ -71,3 +71,43 @@ test('expense actor, concurrent duplicate review, owner replacement and exact re
   assert.equal(final.filter(s=>!s.voidedById).reduce((sum,t)=>sum+t.amount,0),18);
   assert.equal(final[2].replacesId,original.id);
 });
+
+test('older full saves preserve settlement and editor identity when editing unrelated details',async()=>{
+  const f=await guestFixture(), snap=await f.read();
+  const settlement={id:'paid',fromMemberId:'guest',toMemberId:'host',amount:10};
+  assert.equal((await f.send(guestBody(snap,{kind:'recordSettlement',settlement}))).status,200);
+  const before=await f.read();
+  const legacy=await request(f.prefix+'/trip',{headers:{}});
+  const edited=structuredClone(before.trip);edited.notes='Late checkout';
+  const result=await request(f.prefix+'/trip',{method:'PUT',headers:{'If-Match':legacy.headers.get('etag')},body:{base:before.trip,trip:edited}});
+  assert.equal(result.status,200);
+  const after=await f.read();
+  assert.deepEqual(after.trip.settlements,before.trip.settlements);
+  assert.deepEqual(after.trip.expenses,before.trip.expenses);
+  assert.equal(after.trip.notes,'Late checkout');
+});
+
+test('web review cancels cleanly, counts only replacements and keeps one-cent balances',()=>{
+  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+  const slice=(start,end)=>page.slice(page.indexOf('function '+start+'('),page.indexOf(end,page.indexOf('function '+start+'(')));
+  const members=['a','b','c'].map(id=>({id,name:id}));
+  const trip={id:'t',currency:'USD',members,expenses:[{amount:120,paidByAmounts:{a:120},splitBetweenIds:['a','b']}],settlements:[]};
+  let confirm, id=0;
+  const scope={BHBillMath:require('../public/bill-math'),asList:v=>v||[],asNumber:Number,fmtCurrencyFor:String,
+    findTrip:()=>trip,uid:()=>String(++id),renderTrips(){},save(){},shortDate:String,showConfirm:(_,cb)=>confirm=cb};
+  require('node:vm').runInNewContext(slice('tripMembers','const EXPENSE_CATEGORIES')+slice('recordTripSettlementWeb','function removeTripSettlement('),scope);
+  assert.equal(scope.tripMemberBalance(trip,'b'),-60);
+  assert.equal(scope.tripMemberBalance(trip,'c'),0);
+  const pay=(amount,original)=>scope.recordTripSettlementWeb('t','b','a',amount,original);
+  pay(10);pay(10);confirm(false);
+  assert.equal(trip.settlements.length,1);
+  pay(10);confirm(true);
+  assert.equal(trip.settlements[1].distinctFromId,'1');
+  pay(49.99,'1');
+  assert.equal(scope.tripMemberBalance(trip,'b'),-0.01);
+  assert.equal(scope.tripSuggestedSettlements(trip)[0].amount,0.01);
+  trip.expenses=[{amount:10,paidByAmounts:{a:10}}];trip.settlements=[];
+  assert.equal(scope.tripMemberShare(trip,'a'),3.34);
+  assert.equal(scope.tripMemberShare(trip,'b'),3.33);
+  assert.equal(scope.tripMemberShare(trip,'c'),3.33);
+});

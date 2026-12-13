@@ -93,7 +93,17 @@
     });
   }
 
-  const math = {historical, legacyPercentages, distribute, percentages, shareHint, dueDate, nonnegative, add};
+  // Trip allocations break equal remainders by ascending participant ID.
+  // Callers provide weights in that order, including a weight of 1 for equal shares.
+  function tripAllocation(total, values, precision) {
+    const parsed = values.map(parts);
+    const scale = parsed.reduce((n, p) => Math.max(n, p.scale), 0);
+    const weights = parsed.map(p => p.digits * 10n ** BigInt(scale - p.scale));
+    if (weights.every(n => n === 0n)) weights.fill(1n);
+    return distribute(units(total, precision), weights, false).map(Number);
+  }
+
+  const math = {tripAllocation, historical, legacyPercentages, distribute, percentages, shareHint, dueDate, nonnegative, add};
   if (typeof module !== 'undefined' && module.exports) module.exports = math;
   else root.BHBillMath = math;
 })(globalThis);
