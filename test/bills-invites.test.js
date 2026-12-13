@@ -186,3 +186,27 @@ test('upgrade of existing invitation rows seeds revisions and permanently closes
     assert.equal(second.ownerCommit('legacy-owner','guest',body).replayed,true);
   } finally {legacy.close();}
 });
+
+test('guest HTTP summary follows the saved cutover and retains amount-less receipt evidence',async()=>{
+  const f=await shared('USD',60), key=f.monthKey;
+  const [year,month]=key.split('-').map(Number);
+  const next=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7);
+  const earlier=new Date(Date.UTC(year,month-2,1)).toISOString().slice(0,7);
+  const original={totals:{rent:60},amounts:{rent:{'guest-line':30}},_owes:{guest:17.25},_myTotal:42.75};
+  const policy=start=>({settings:{currencyCode:'USD',billCalculationCutover:start}});
+  await f.write(policy(next),{[key]:original});
+  const before=await f.publicRead();
+  assert.equal(before.totalOwed,17.25);
+  assert.equal(before.received,true);
+  assert.equal(before.requestedAt,'2026-10-03T12:00:00Z');
+  for (const cutover of [key,earlier]) {
+    await f.write(policy(cutover));
+    const current=await f.publicRead();
+    assert.equal(current.totalOwed,30);
+    assert.equal(current.received,true);
+    assert.equal(current.requestedAt,before.requestedAt);
+    const owner=await f.household();
+    assert.deepEqual(owner.monthly[key],original);
+    assert.deepEqual(owner.state.checklist[key],{received_guest:true});
+  }
+});
