@@ -215,8 +215,8 @@ hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
 .person-body input,.person-body select{background:var(--surface3);}
 
 /* ── LINE ITEMS ── */
-.line-items-head{display:grid;grid-template-columns:180px 1fr 130px 130px 28px;gap:8px;padding:10px 0 6px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;}
-.line-item{display:grid;grid-template-columns:180px 1fr 130px 130px 28px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border);}
+.line-items-head{display:grid;grid-template-columns:160px minmax(0,1fr) 90px 90px 130px 44px;gap:8px;padding:10px 0 6px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;}
+.line-item{display:grid;grid-template-columns:160px minmax(0,1fr) 90px 90px 130px 44px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border);}
 .line-item select{font-size:11px;}
 .line-item-owed{font-size:12px;color:var(--green);text-align:right;font-weight:500;}
 .line-item-owed.is-mine{color:var(--muted);}
@@ -274,13 +274,13 @@ hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
 .ps-bills{font-size:10px;color:var(--muted);line-height:1.45;}
 
 /* ── CHECKLIST ── */
-.check-item{display:flex;align-items:center;gap:12px;padding:11px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:7px;cursor:pointer;transition:border-color .15s;margin-bottom:8px;}
+.check-item{display:flex;width:100%;color:inherit;text-align:left;font:inherit;align-items:center;gap:12px;padding:11px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:7px;cursor:pointer;transition:border-color .15s;margin-bottom:8px;}
 .check-item:hover{border-color:var(--border2);}
 .check-item.done{opacity:.5;}
 .check-item.done .check-label{text-decoration:line-through;}
 .check-box{width:18px;height:18px;border:1px solid var(--border2);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all .15s;}
 .check-item.done .check-box{background:var(--green);border-color:var(--green);color:#0c0d0f;}
-.check-label{font-size:12px;flex:1;}
+.check-label{font-size:14px;flex:1;overflow-wrap:anywhere;}
 .check-meta{font-size:10px;color:var(--muted);}
 
 /* ── EMAIL PREVIEW ── */
@@ -467,8 +467,6 @@ hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
   .grid2,.grid3{grid-template-columns:1fr;}
   .bill-header{grid-template-columns:1fr 100px 32px;}
   .bill-my-share{display:none;}
-  .line-items-head,.line-item{grid-template-columns:120px 1fr 100px 28px;}
-  .line-item-owed{display:none;}
   .mode-stats{grid-template-columns:1fr;}
   .mode-card-head{align-items:flex-start;}
   .mode-money{font-size:18px;}
@@ -477,7 +475,14 @@ hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
 }
 
 [hidden]{display:none!important;}
-.split-scroll-hint{display:none;}
+.line-items-head.fixed,.line-item.fixed{grid-template-columns:44px 150px minmax(0,1fr) 120px 130px 44px;}
+.split-field{min-width:0;}
+.split-field>span{display:none;}
+.split-field>input,.split-field>select{width:100%;min-width:0;}
+.line-item .remove-line:disabled{opacity:.45;cursor:default;}
+.line-item .remove-line:disabled:hover{background:transparent;color:var(--muted);}
+.line-item-owed,.line-item [id^="remainder-display-"]{overflow-wrap:anywhere;}
+.split-config{flex-wrap:wrap;}
 .remove-line,.person-expand-btn,.split-type-toggle button{min-width:44px;min-height:44px;}
 .tog:focus-within{outline:3px solid var(--green);outline-offset:4px;}
 /* Honey Glass parity: semantic mobile colors, 24px cards, pill edges. */
@@ -494,7 +499,7 @@ header{min-height:76px;padding:14px 28px;gap:16px;background:var(--glass);flex-w
 .month-pill select{width:auto;min-width:112px;}
 .month-pill input{min-width:78px;}
 nav{gap:6px;padding-top:8px;padding-bottom:8px;background:var(--glass);overflow-x:auto;}
-.tab{font-family:inherit;font-size:13px;letter-spacing:0;text-transform:none;height:44px;border:1px solid transparent;border-radius:24px;background:transparent;padding:0 16px;}
+.tab{flex:0 0 auto;font-family:inherit;font-size:13px;letter-spacing:0;text-transform:none;height:44px;border:1px solid transparent;border-radius:24px;background:transparent;padding:0 16px;}
 .tab.active{background:var(--accent-tint);color:var(--text);border-color:var(--edge);box-shadow:0 3px 12px #2b1d1110;}
 main{padding-top:28px;padding-bottom:max(32px,env(safe-area-inset-bottom));}
 .page-title{font-size:26px;letter-spacing:-.6px;text-transform:none;font-weight:600;}
@@ -538,14 +543,25 @@ button{min-width:44px;min-height:44px;}
   .bill-info,.bill-meta{min-width:0;}
   .bill-name{overflow-wrap:anywhere;}
   .bill-body{overflow-x:auto;padding:0 14px 16px;}
-  .line-items-head,.line-item{min-width:720px;}
-  .split-scroll-hint{display:block;font-size:12px;color:var(--muted);margin-top:12px;}
+  .tab{padding:0 12px;}
   .appearance-row{flex-wrap:wrap;}
   .appearance-seg{width:100%;display:flex;}
   .appearance-seg button{flex:1;padding:6px 10px;}
   .modal-box,#modal-box{width:calc(100vw - 24px);padding:20px;}
   .page-sub{margin-bottom:20px;}
   .auth-panel{margin:8vh 14px;}
+}
+@media(max-width:800px){
+  .total-input-wrap{flex-wrap:wrap;}
+  .total-breakdown:not(:empty){flex:1 0 100%;font-size:13px;line-height:1.45;text-align:left;}
+  .line-items-head{display:none;}
+  .line-item,.line-item.fixed{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0;align-items:end;}
+  .split-field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:5px;}
+  .split-field>input,.split-field>select,.total-input-wrap>input{font-size:16px!important;}
+  .line-item-owed,.line-item [id^="remainder-display-"]{display:flex;align-items:center;justify-content:flex-end;min-height:44px;font-size:16px;padding-right:10px;}
+  .line-item .remove-line{justify-self:end;}
+  .add-line-row,.preserve-row{flex-wrap:wrap;}
+  .split-config .split-label{display:none;}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important;}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
@@ -854,11 +870,11 @@ button{min-width:44px;min-height:44px;}
 
           <div class="setting-row">
             <div class="setting-label">From Name<div class="setting-hint">Sender display name</div></div>
-            <input type="text" id="em-fromName" placeholder="e.g. Marty" style="font-size:12px;">
+            <input type="text" aria-label="Sender name" id="em-fromName" placeholder="e.g. Marty" style="font-size:12px;">
           </div>
           <div class="setting-row">
             <div class="setting-label">From Email<div class="setting-hint">Sender address</div></div>
-            <input type="email" id="em-fromEmail" placeholder="you@yourdomain.com" style="font-size:12px;">
+            <input type="email" aria-label="Sender email" id="em-fromEmail" placeholder="you@yourdomain.com" style="font-size:12px;">
           </div>
 
           <div id="emailProviderFields"></div>
@@ -958,6 +974,7 @@ button{min-width:44px;min-height:44px;}
 <div id="toast" role="status" aria-live="polite"><div class="toast-dot"></div><span id="toastMsg"></span></div>
 
 <script src="/data-contract.js"></script>
+<script src="/bill-math.js"></script>
 <script src="/persistence.js"></script>
 <script src="/revision-client.js"></script>
 <script src="/check-claim-client.js"></script>
@@ -1046,33 +1063,6 @@ function paymentSetupHint(method) {
   if (method === 'applecash') return 'set contact in Settings';
   if (method === 'paypal') return 'set PayPal.Me in Settings';
   return 'set in Settings';
-}
-
-function paypalMeUrl(payId, amount, currencyCode = getResolvedCurrency()) {
-  const raw = String(payId || '').trim();
-  if (!raw) return 'https://www.paypal.me/';
-
-  let username = raw.replace(/^@/, '');
-  try {
-    const candidate = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
-    const url = new URL(candidate);
-    const host = url.hostname.toLowerCase();
-    if (host === 'paypal.me' || host === 'www.paypal.me') {
-      username = url.pathname.split('/').filter(Boolean)[0] || '';
-    }
-  } catch {}
-
-  username = username
-    .replace(/^www\.paypal\.me\//i, '')
-    .replace(/^paypal\.me\//i, '')
-    .split('/')[0];
-  if (!/^[a-z0-9]{1,20}$/i.test(username)) return 'https://www.paypal.me/';
-
-  const numericAmount = Number(amount || 0);
-  const code = String(currencyCode || 'USD').toUpperCase();
-  const formattedAmount = numericAmount.toFixed(2) + (code === 'USD' ? '' : code);
-  const amountSegment = numericAmount > 0 ? '/' + formattedAmount : '';
-  return 'https://paypal.me/' + encodeURIComponent(username) + amountSegment;
 }
 
 function appleCashSmsUrl(person, amount) {
@@ -1180,6 +1170,9 @@ function updateBillName(billId, value) {
   b.name = value;
   const el = document.querySelector('#bill-card-' + billId + ' .bill-name');
   if (el) el.textContent = value;
+  const card = document.getElementById('bill-card-' + billId);
+  card?.querySelector('.bill-expand-btn')?.setAttribute('aria-label', 'Toggle ' + value + ' details');
+  card?.querySelector('.bill-body')?.setAttribute('aria-label', value + ' split editor');
   save();
 }
 function updateBillColor(billId, value) {
@@ -1218,7 +1211,7 @@ function _initEvtFns() {
     addPerson, removePerson, togglePerson,
     saveEmailConfig, testEmailConfig, generateDeviceKey, copyDeviceKey,
     revokeDeviceKey, exportData, clearAll,
-    toggleReceiveCard, openEmailSetup, cancelEmailSetup, openPaymentLink, cancelPaymentLink, openZelle, openVenmo, openCashApp, openAppleCash, openPayPal,
+    toggleReceiveCard, openEmailSetup, cancelEmailSetup, openPaymentLink, cancelPaymentLink, openZelle, openVenmo, openCashApp, openAppleCash,
     openPersonEmail, copyPersonEmail, markCheck, toggleCheck,
     togglePayReceived,
     requestPayment, printBillBreakdown,
@@ -1544,8 +1537,7 @@ async function _reloadFromServer() {
     if (!await load()) return;
     normalizeState();
     applyTheme();
-    // renderBills() → recalcAll() → saveMonthSnapshot() but saveMonthSnapshot
-    // checks _reloading and skips writes, so no broadcast → no loop.
+    // Rendering a remote snapshot never schedules a write.
     renderBills();
     renderChecks();
     renderTrips();
@@ -1583,21 +1575,28 @@ function monthLabelLong(key) {
 //  DATA HELPERS
 // ═══════════════════════════════════════════════
 // Monthly data accessors — all scoped to the currently selected month/year.
-// getMonthData() lazily initializes the month entry if it doesn't exist yet.
-function getMonthData() {
+// Viewing an empty or historical month must not create a record or overwrite its snapshot.
+function getMonthData(editing = false) {
   const k = monthKey();
+  if (!editing) {
+    const month = S.monthly[k];
+    return {totals:month?.totals || {}, amounts:month?.amounts || {}};
+  }
   if (!S.monthly[k]) S.monthly[k] = { totals:{}, amounts:{} };
   S.monthly[k].totals ||= {}; S.monthly[k].amounts ||= {};
   return S.monthly[k];
 }
-function getBillTotal(billId) { return getMonthData().totals[billId] || 0; }
+function getBillTotal(billId) {
+  const month = getMonthData();
+  return month.totals[billId] ?? getBillTotalForMonth(month, S.bills.find(b => b.id === billId));
+}
 function getLineAmount(billId, lineId) { return (getMonthData().amounts[billId] || {})[lineId] || 0; }
 function setLineAmount(billId, lineId, val) {
-  const md = getMonthData();
+  const md = getMonthData(true);
   if (!md.amounts[billId]) md.amounts[billId] = {};
   md.amounts[billId][lineId] = val;
 }
-function setBillTotal(billId, val) { getMonthData().totals[billId] = val; }
+function setBillTotal(billId, val) { getMonthData(true).totals[billId] = val; }
 
 // Safe person lookup — returns a fallback object if the person was deleted
 // or if a stale reference exists from an old import.
@@ -1606,7 +1605,7 @@ function getPerson(id) { return S.people.find(p=>p.id===id) || {id:id, name:id, 
 // Compute what each person owes/pays for a bill.
 //
 // Two split modes:
-//   'pct'   — Each line has a percentage (0-100). Amount = total × (pct/100).
+//   'pct'   — Normalize weights and allocate whole currency units, matching invites.
 //   'fixed' — Each line has a dollar amount except the "remainder" line, which
 //             absorbs total - sum(other lines). This is useful for bills where
 //             you know each person's exact charge (e.g. phone plan line items).
@@ -1614,32 +1613,49 @@ function getPerson(id) { return S.people.find(p=>p.id===id) || {id:id, name:id, 
 // coveredById: When set, the debt for that line shifts from personId to
 // coveredById. Example: Mom's phone line is "covered by" Dad, so Dad pays
 // for it instead of Mom. Used for family plan scenarios.
+function currencyDigits() {
+  if (!_currFmt) buildCurrFmt();
+  return _currFmt.resolvedOptions().maximumFractionDigits;
+}
+
+function addMoney(a, b) {
+  return BHBillMath.add(a, b, currencyDigits());
+}
+
+function percentageAmounts(lines, total) {
+  return BHBillMath.percentages(lines, total, currencyDigits());
+}
+
+function remainderId(bill) {
+  return bill.lines.find(line => line.id === bill.remainderLineId)?.id || bill.lines[0]?.id || '';
+}
+
 function computeBillSplit(bill) {
   const total = getBillTotal(bill.id);
-  const result = {}; // personId → amount
+  const result = Object.create(null); // personId → amount
   S.people.forEach(p => result[p.id] = 0);
   result['me'] = result['me'] || 0;
 
   if (bill.splitType === 'fixed') {
     // Non-remainder lines use stored amounts; remainder = total - sum of others
     const fixedTotal = getBillTotal(bill.id);
-    const remainId = bill.remainderLineId || (bill.lines[0] && bill.lines[0].id) || '';
-    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>s+getLineAmount(bill.id,l.id),0);
-    const remainderVal = Math.max(0, fixedTotal - otherSum);
+    const remainId = remainderId(bill);
+    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>addMoney(s,getLineAmount(bill.id,l.id)),0);
+    const remainderVal = Math.max(0, addMoney(fixedTotal, -otherSum));
     bill.lines.forEach(line => {
       const amt = line.id === remainId ? remainderVal : getLineAmount(bill.id, line.id);
       // If someone else is covering this line, charge the payer instead
       const payerId = line.coveredById || line.personId;
       if (!result[payerId]) result[payerId] = 0;
-      result[payerId] += amt;
+      result[payerId] = addMoney(result[payerId], amt);
     });
   } else {
-    // pct: lines have %, total entered separately
-    bill.lines.forEach(line => {
-      const amt = total * (line.value / 100);
+    const amounts = percentageAmounts(bill.lines, total);
+    bill.lines.forEach((line, i) => {
+      const amt = amounts[i];
       const payerId = line.coveredById || line.personId;
       if (!result[payerId]) result[payerId] = 0;
-      result[payerId] += amt;
+      result[payerId] = addMoney(result[payerId], amt);
     });
   }
   return result;
@@ -1647,15 +1663,27 @@ function computeBillSplit(bill) {
 
 // What does each person owe ME across all bills?
 function computePersonOwes() {
-  const owes = {};
+  const owes = Object.create(null);
   S.people.forEach(p => owes[p.id] = { total:0, bills:[] });
 
   S.bills.forEach(bill => {
     const split = computeBillSplit(bill);
+    // A bill fronted by another member creates a debt to that member.
+    // Their own share and third-party settlements are not receivables for me.
+    const payer = bill.paidById || 'me';
+    if (payer !== 'me') {
+      const amount = split.me || 0;
+      if (amount > 0) {
+        const entry = owes[payer] ||= {total:0, bills:[]};
+        entry.total = addMoney(entry.total, -amount);
+        entry.bills.push({name:bill.name, amount:-amount});
+      }
+      return;
+    }
     Object.entries(split).forEach(([personId, amt]) => {
       if (personId === 'me' || !amt) return;
       if (!owes[personId]) owes[personId] = { total:0, bills:[] };
-      owes[personId].total += amt;
+      owes[personId].total = addMoney(owes[personId].total, amt);
       // Build a note about who they're covering
       const coveredLines = bill.lines.filter(l => l.coveredById === personId);
       const coveringNames = [...new Set(coveredLines.map(l => getPerson(l.personId).name))];
@@ -1671,7 +1699,7 @@ function computeMyTotal() {
   let total = 0;
   S.bills.forEach(bill => {
     const split = computeBillSplit(bill);
-    total += split['me'] || 0;
+    total = addMoney(total, split['me'] || 0);
   });
   return total;
 }
@@ -1694,6 +1722,7 @@ function setPaymentReceived(personId, received, key = monthKey()) {
 }
 
 function recordPaymentRequest(personId, key = monthKey()) {
+  if (isPaymentReceived(personId, key)) return;
   if (!S.requestDates[key]) S.requestDates[key] = {};
   S.requestDates[key][personId] = new Date().toISOString();
   save();
@@ -3475,7 +3504,7 @@ function renderBills() {
       // Check if any fixed line has a value
       if (bill.splitType === 'fixed') {
         const hasVal = bill.lines.some(l => getLineAmount(bill.id, l.id) > 0);
-        if (hasVal) filled++;
+        if (total > 0 || hasVal) filled++;
       } else {
         if (total > 0) filled++;
       }
@@ -3496,24 +3525,13 @@ function renderBills() {
       ? `<div class="bill-my-share">my share: ${fmtCurrency(myShare)}</div>`
       : `<div class="bill-my-share">—</div>`;
 
-    // Build participants pills — show payers (covered-by) with arrow indicator
-    const participants = [...new Set(bill.lines.map(l=>l.personId))];
-    const payers = [...new Set(bill.lines.filter(l=>l.coveredById && l.coveredById !== l.personId).map(l=>l.coveredById))];
-    const allShown = [...new Set([...participants, ...payers])];
-    const pillsHtml = allShown.map(pid => {
-      const p = getPerson(pid);
-      const isCoverer = payers.includes(pid) && !participants.includes(pid);
-      const c = p.color || '#a08e6e';
-      return `<span class="pill" style="background:${c}26;color:${c};border-color:${c}40">${isCoverer ? '↑ ' : ''}${esc(p.name)}</span>`;
-    }).join(' ');
-
     card.innerHTML = `
       <div class="bill-header" data-click="toggleBill('${bill.id}')">
         <div class="bill-name-wrap">
           <div class="bill-icon" style="background:${bill.color}22;color:${bill.color}">${esc(bill.icon)}</div>
           <div>
             <div class="bill-name">${esc(bill.name)}</div>
-            <div class="bill-sub">${pillsHtml} &nbsp;<span style="color:var(--muted2);font-size:10px">${bill.splitType==='pct'?'% split':'fixed split'}</span>${bill.dueDay ? '&nbsp;'+dueBadgeHtml(bill.dueDay, bill.id) : ''}</div>
+            <div class="bill-sub">${billSubtitle(bill)}</div>
           </div>
         </div>
         ${totalDisplay}
@@ -3535,7 +3553,21 @@ function renderBills() {
 
   document.getElementById('tab-badge-bills').textContent = `${filled}/${S.bills.length}`;
   renderSharedBills();
-  recalcAll();
+  recalcAll(false);
+}
+
+function billSubtitle(bill) {
+  // Build participants pills — show payers (covered-by) with arrow indicator
+  const participants = [...new Set(bill.lines.map(l=>l.personId))];
+  const payers = [...new Set(bill.lines.filter(l=>l.coveredById && l.coveredById !== l.personId).map(l=>l.coveredById))];
+  const allShown = [...new Set([...participants, ...payers])];
+  const pillsHtml = allShown.map(pid => {
+    const p = getPerson(pid);
+    const isCoverer = payers.includes(pid) && !participants.includes(pid);
+    const c = p.color || '#a08e6e';
+    return `<span class="pill" style="background:${c}26;color:${c};border-color:${c}40">${isCoverer ? '↑ ' : ''}${esc(p.name)}</span>`;
+  }).join(' ');
+  return `${pillsHtml} &nbsp;<span style="color:var(--muted2);font-size:10px">${bill.splitType==='pct'?'% split':'fixed split'}</span>${bill.dueDay ? '&nbsp;'+dueBadgeHtml(bill.dueDay, bill.id) : ''}`;
 }
 
 function renderBillBody(bill) {
@@ -3550,7 +3582,7 @@ function renderBillBody(bill) {
              data-input="updateBillName('${bill.id}',this.value)"
              style="font-size:12px;font-family:var(--mono);padding:6px 8px;
                     background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);">
-      <input type="color" value="${bill.color}"
+      <input type="color" aria-label="Bill color" value="${bill.color}"
              data-input="updateBillColor('${bill.id}',this.value)"
              style="width:50px;height:34px;border:none;background:transparent;cursor:pointer;padding:0;">
     </div>
@@ -3560,8 +3592,8 @@ function renderBillBody(bill) {
     <div class="split-config">
       <span class="split-label">Split type:</span>
       <div class="split-type-toggle">
-        <button class="${bill.splitType==='pct'?'active':''}" data-click="setSplitType('${bill.id}','pct')">% Percent</button>
-        <button class="${bill.splitType==='fixed'?'active':''}" data-click="setSplitType('${bill.id}','fixed')">${getCurrSymbol()} Fixed</button>
+        <button aria-pressed="${bill.splitType==='pct'}" class="${bill.splitType==='pct'?'active':''}" data-click="setSplitType('${bill.id}','pct')">% Percent</button>
+        <button aria-pressed="${bill.splitType==='fixed'}" class="${bill.splitType==='fixed'?'active':''}" data-click="setSplitType('${bill.id}','fixed')">${getCurrSymbol()} Fixed</button>
       </div>
       <button class="btn btn-danger btn-xs" style="margin-left:auto" data-click="removeBill('${bill.id}')">Remove Bill</button>
     </div>
@@ -3572,43 +3604,52 @@ function renderBillBody(bill) {
   if (bill.splitType === 'pct') {
     // Enter one total, then % per line
     const total = getBillTotal(bill.id);
-    const pctSum = bill.lines.reduce((s,l)=>s+l.value,0);
-    const pctOk = Math.abs(pctSum - 100) < 0.01;
+    const amounts = percentageAmounts(bill.lines, total);
 
     bodyContent = `
       <div class="total-input-wrap" style="margin-top:12px;">
         <label>Total Bill (${getCurrSymbol()})</label>
-        <input aria-label="Total bill amount" type="number" placeholder="0.00" step="0.01" value="${total||''}"
-               data-input="onTotalInput('${bill.id}',this.value)" style="max-width:140px;">
-        <div class="total-breakdown"></div>
+        <input aria-label="Total bill amount" type="number" placeholder="0.00" min="0" step="${10 ** -currencyDigits()}" value="${total||''}"
+               data-input="onTotalInput('${bill.id}',this.value,this)" style="max-width:140px;">
+        <div class="total-breakdown" role="status">${BHBillMath.shareHint(bill.lines)}</div>
       </div>
-      <div class="line-items-head" style="grid-template-columns:160px 1fr 90px 90px 130px 28px;">
+      <div class="line-items-head">
         <div>Description</div><div>Responsible</div><div style="text-align:right">%</div><div style="text-align:right">Amount</div><div>Covered By</div><div></div>
       </div>
-      ${bill.lines.map(line => {
-        const lineAmt = total * (line.value/100);
+      ${bill.lines.map((line, index) => {
+        const lineAmt = amounts[index];
         const coveredBy = line.coveredById || '';
         const isCovered = !!coveredBy && coveredBy !== line.personId;
         const coverer = isCovered ? getPerson(coveredBy) : null;
         return `
-          <div class="line-item" style="grid-template-columns:160px 1fr 90px 90px 130px 28px;${isCovered?'background:var(--accent-subtle);':''}">
-            <input type="text" aria-label="Line description" value="${esc(line.desc)}" placeholder="Description"
+          <div class="line-item" style="${isCovered?'background:var(--accent-subtle);':''}">
+            <div class="split-field"><span aria-hidden="true">Description</span>
+              <input type="text" aria-label="Line description" value="${esc(line.desc)}" placeholder="Description"
                    data-input="updateLineDesc('${bill.id}','${line.id}',this.value)" style="font-size:11px;">
-            <select aria-label="Responsible person" data-change="updateLinePersonId('${bill.id}','${line.id}',this.value)">
+            </div>
+            <div class="split-field"><span aria-hidden="true">Responsible</span>
+              <select aria-label="Responsible person" data-change="updateLinePersonId('${bill.id}','${line.id}',this.value)">
               ${S.people.map(p=>`<option value="${p.id}" ${p.id===line.personId?'selected':''}>${esc(p.name)}</option>`).join('')}
             </select>
-            <input aria-label="Share percentage" type="number" value="${+line.value.toFixed(2)}" min="0" max="100" step="0.1"
-                   data-input="updateLinePct('${bill.id}','${line.id}',this.value)"
-                   style="text-align:right;font-size:12px;">
-            <div class="line-item-owed ${line.personId==='me'?'is-mine':''}" style="text-align:right;">
-              ${total ? fmtCurrency(lineAmt) : '—'}
             </div>
-            <select aria-label="Covered by" data-change="updateLineCoveredBy('${bill.id}','${line.id}',this.value)"
+            <div class="split-field"><span aria-hidden="true">Share (%)</span>
+              <input aria-label="Share percentage" type="number" value="${+BHBillMath.nonnegative(line.value).toFixed(4)}" min="0" max="100" step="0.01"
+                   data-input="updateLinePct('${bill.id}','${line.id}',this.value,this)"
+                   style="text-align:right;font-size:12px;">
+            </div>
+            <div class="split-field"><span>Amount</span>
+              <div class="line-item-owed ${line.personId==='me'?'is-mine':''}" style="text-align:right;">
+                ${total ? fmtCurrency(lineAmt) : '—'}
+              </div>
+            </div>
+            <div class="split-field"><span aria-hidden="true">Covered by</span>
+              <select aria-label="Covered by" data-change="updateLineCoveredBy('${bill.id}','${line.id}',this.value)"
                     style="font-size:11px;${isCovered?'border-color:var(--green);color:var(--green)':''}">
               <option value="">— none —</option>
               ${S.people.map(p=>`<option value="${p.id}" ${p.id===coveredBy?'selected':''}>${esc(p.id===line.personId?p.name+' (self)':p.name)}</option>`).join('')}
             </select>
-            <button class="remove-line" aria-label="Remove ${esc(line.desc)} line" data-click="removeLine('${bill.id}','${line.id}')">✕</button>
+            </div>
+            <button class="remove-line" ${bill.lines.length <= 1 ? 'disabled title="A bill needs at least one line"' : ''} aria-label="Remove ${esc(line.desc)} line" data-click="removeLine('${bill.id}','${line.id}')">✕</button>
           </div>`;
       }).join('')}
       <div class="add-line-row">
@@ -3618,25 +3659,25 @@ function renderBillBody(bill) {
   } else {
     // Fixed: total input + per-line amounts, one line is the remainder absorber
     const fixedTotal = getBillTotal(bill.id);
-    const remainId = bill.remainderLineId || (bill.lines[0] && bill.lines[0].id) || '';
+    const remainId = remainderId(bill);
     const remainLine = bill.lines.find(l=>l.id===remainId) || bill.lines[0] || {};
     const remainderPerson = getPerson(remainLine.personId || 'me');
-    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>s+getLineAmount(bill.id,l.id),0);
-    const remainderVal = Math.max(0, fixedTotal - otherSum);
+    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>addMoney(s,getLineAmount(bill.id,l.id)),0);
+    const remainderVal = Math.max(0, addMoney(fixedTotal, -otherSum));
 
     bodyContent = `
       <div class="total-input-wrap" style="margin-top:12px;">
         <label>Total Bill (${getCurrSymbol()})</label>
-        <input aria-label="Total bill amount" type="number" placeholder="0.00" step="0.01" value="${fixedTotal||''}"
-               data-input="onTotalInput('${bill.id}',this.value)" style="max-width:140px;">
-        <div class="total-breakdown" style="font-size:11px;color:var(--muted);">
-          ${fixedTotal > 0 ? 'Remainder → <span style="color:'+remainderPerson.color+'">'+esc(remainderPerson.name)+'</span>' : 'Enter total, then adjust lines below'}
+        <input aria-label="Total bill amount" type="number" placeholder="0.00" min="0" step="${10 ** -currencyDigits()}" value="${fixedTotal||''}"
+               data-input="onTotalInput('${bill.id}',this.value,this)" style="max-width:140px;">
+        <div class="total-breakdown" role="status">
+          ${otherSum > fixedTotal ? 'Assigned amounts exceed the total by ' + fmtCurrency(addMoney(otherSum, -fixedTotal)) : fixedTotal > 0 ? 'Remainder → <span style="color:'+remainderPerson.color+'">'+esc(remainderPerson.name)+'</span>' : 'Enter total, then adjust lines below'}
         </div>
       </div>
-      <div class="line-items-head" style="grid-template-columns:24px 150px 1fr 120px 130px 28px;">
+      <div class="line-items-head fixed">
         <div title="R = remainder absorber" style="cursor:default">R</div>
         <div>Description</div><div>Responsible</div>
-        <div style="text-align:right">Amount ($)</div><div>Covered By</div><div></div>
+        <div style="text-align:right">Amount (${getCurrSymbol()})</div><div>Covered By</div><div></div>
       </div>
       ${bill.lines.map(line => {
         const isRemainder = line.id === remainId;
@@ -3647,33 +3688,41 @@ function renderBillBody(bill) {
         const coveredBy = line.coveredById || '';
         const isCovered = !!coveredBy && coveredBy !== line.personId;
         return `
-          <div class="line-item" style="grid-template-columns:24px 150px 1fr 120px 130px 28px;${isCovered?'background:var(--accent-subtle);':''}">
+          <div class="line-item fixed" style="${isCovered?'background:var(--accent-subtle);':''}">
             <div style="display:flex;align-items:center;justify-content:center;">
-              <button title="${isRemainder ? 'Remainder absorber — click to move' : 'Make this line absorb the remainder'}"
+              <button aria-label="Assign remainder to ${esc(getPerson(line.personId).name)}" aria-pressed="${isRemainder}" title="${isRemainder ? 'Remainder absorber — click to move' : 'Make this line absorb the remainder'}"
                 data-click="setRemainderLine('${bill.id}','${line.id}')"
-                style="width:20px;height:20px;border-radius:50%;border:2px solid ${rColor};background:${rBg};
-                       cursor:pointer;font-size:9px;color:${rTxt};font-family:DM Mono,monospace;font-weight:500;">R</button>
+                style="width:44px;height:44px;border-radius:50%;border:2px solid ${rColor};background:${rBg};
+                       cursor:pointer;font-size:14px;color:${rTxt};font-family:DM Mono,monospace;font-weight:500;">R</button>
             </div>
-            <input type="text" aria-label="Line description" value="${esc(line.desc)}" placeholder="Description"
+            <div class="split-field"><span aria-hidden="true">Description</span>
+              <input type="text" aria-label="Line description" value="${esc(line.desc)}" placeholder="Description"
                    data-input="updateLineDesc('${bill.id}','${line.id}',this.value)" style="font-size:11px;">
-            <select aria-label="Responsible person" data-change="updateLinePersonId('${bill.id}','${line.id}',this.value)">
+            </div>
+            <div class="split-field"><span aria-hidden="true">Responsible</span>
+              <select aria-label="Responsible person" data-change="updateLinePersonId('${bill.id}','${line.id}',this.value)">
               ${S.people.map(p=>`<option value="${p.id}" ${p.id===line.personId?'selected':''}>${esc(p.name)}</option>`).join('')}
             </select>
+            </div>
+            <div class="split-field"><span>Amount</span>
             ${isRemainder
               ? `<div id="remainder-display-${bill.id}"
                       style="text-align:right;font-size:13px;color:var(--green);font-weight:600;padding-right:10px;display:flex;align-items:center;justify-content:flex-end;">
                    ${fixedTotal > 0 ? fmtCurrency(remainderVal) : '—'}
                  </div>`
-              : `<input type="number" value="${lineAmt||''}" placeholder="0.00" step="0.01"
-                        data-input="onFixedLineInput('${bill.id}','${line.id}',this.value)"
+              : `<input aria-label="Line amount" type="number" min="0" value="${lineAmt||''}" placeholder="0.00" step="${10 ** -currencyDigits()}"
+                        data-input="onFixedLineInput('${bill.id}','${line.id}',this.value,this)"
                         style="text-align:right;font-size:12px;" id="fixed-line-input-${bill.id}-${line.id}">`
             }
-            <select aria-label="Covered by" data-change="updateLineCoveredBy('${bill.id}','${line.id}',this.value)"
+            </div>
+            <div class="split-field"><span aria-hidden="true">Covered by</span>
+              <select aria-label="Covered by" data-change="updateLineCoveredBy('${bill.id}','${line.id}',this.value)"
                     style="font-size:11px;${isCovered?'border-color:var(--green);color:var(--green)':''}">
               <option value="">— none —</option>
               ${S.people.map(p=>`<option value="${p.id}" ${p.id===coveredBy?'selected':''}>${esc(p.id===line.personId?p.name+' (self)':p.name)}</option>`).join('')}
             </select>
-            <button class="remove-line" aria-label="Remove ${esc(line.desc)} line" data-click="removeLine('${bill.id}','${line.id}')">✕</button>
+            </div>
+            <button class="remove-line" ${bill.lines.length <= 1 ? 'disabled title="A bill needs at least one line"' : ''} aria-label="Remove ${esc(line.desc)} line" data-click="removeLine('${bill.id}','${line.id}')">✕</button>
           </div>`;
       }).join('')}
       <div class="add-line-row" style="display:flex;align-items:center;gap:12px;">
@@ -3703,12 +3752,12 @@ function renderBillBody(bill) {
     </div>
     <div class="preserve-row" style="gap:12px;">
       <label class="preserve-row-label" style="min-width:80px;">Due day</label>
-      <select style="font-size:11px;padding:4px 8px;max-width:120px;" data-change="updateBillDueDay('${bill.id}',this.value)">${dueDayOptions}</select>
+      <select aria-label="Due day" style="font-size:11px;padding:4px 8px;max-width:120px;" data-change="updateBillDueDay('${bill.id}',this.value)">${dueDayOptions}</select>
       ${bill.dueDay ? `<span style="font-size:10px;color:var(--muted);">shows urgency in Pay tab</span>` : `<span style="font-size:10px;color:var(--muted2);">optional — day of month (1–31)</span>`}
     </div>
   `;
 
-  return identityRow + splitTypeToggle + '<p class="split-scroll-hint">Scroll sideways to see all split columns.</p>' + bodyContent + preserveToggle;
+  return identityRow + splitTypeToggle + bodyContent + preserveToggle;
 }
 
 function toggleBill(id) {
@@ -3733,6 +3782,7 @@ function toggleAutoPay(billId, val) {
   const bill = S.bills.find(b => b.id === billId);
   if (!bill) return;
   bill.autoPay = !!val;
+  refreshBillSubtitle(bill);
   save();
 }
 
@@ -3741,7 +3791,7 @@ function updateBillDueDay(billId, val) {
   if (!bill) return;
   const n = parseInt(val);
   bill.dueDay = (!val || val === '' || isNaN(n) || n < 1 || n > 31) ? null : n;
-  renderBills();
+  refreshBillSubtitle(bill);
   save();
 }
 
@@ -3754,24 +3804,19 @@ function ordinal(n) {
 
 // Returns 'overdue' | 'soon' | 'upcoming' | null based on day of month
 function dueUrgency(dueDay) {
-  if (!dueDay) return null;
-  const today = new Date().getDate();
-  const diff = dueDay - today;
-  if (diff < 0) return 'overdue';
-  if (diff <= 3) return 'soon';
-  return 'upcoming';
+  return BHBillMath.dueDate(monthKey(), dueDay)?.urgency || null;
 }
 
 function dueBadgeHtml(dueDay, billId) {
-  if (!dueDay) return '';
+  const date = BHBillMath.dueDate(monthKey(), dueDay);
+  if (!date) return '';
   const paid = billId && (S.checklist[monthKey()] || {})['pay_' + billId];
   if (paid) return `<span class="due-badge due-paid">✓ Paid</span>`;
   const bill = billId && S.bills.find(b => b.id === billId);
-  if (bill && bill.autoPay && new Date().getDate() >= dueDay) return `<span class="due-badge due-paid">✓ Paid</span>`;
-  const urgency = dueUrgency(dueDay);
-  const cls = urgency === 'overdue' ? 'due-overdue' : urgency === 'soon' ? 'due-soon' : 'due-upcoming';
-  const prefix = urgency === 'overdue' ? '⚠ ' : '';
-  return `<span class="due-badge ${cls}">${prefix}Due ${ordinal(dueDay)}</span>`;
+  if (bill?.autoPay) return `<span class="due-badge due-upcoming">Auto-pay · ${ordinal(date.day)}</span>`;
+  const cls = date.urgency === 'overdue' ? 'due-overdue' : date.urgency === 'soon' ? 'due-soon' : 'due-upcoming';
+  const prefix = date.urgency === 'overdue' ? 'Overdue · ' : 'Due ';
+  return `<span class="due-badge ${cls}">${prefix}${ordinal(date.day)}</span>`;
 }
 
 // Toggle "payment received from this person" for the current month
@@ -3785,14 +3830,19 @@ function togglePayReceived(personId) {
   toast(next ? 'Payment marked received' : 'Payment marked unpaid');
 }
 
-function onTotalInput(billId, val) {
-  setBillTotal(billId, parseFloat(val)||0);
+function billInputNumber(val, input) {
+  const value = Math.min(1e12, BHBillMath.nonnegative(val));
+  if (input && Number(val) !== value) input.value = value;
+  return value;
+}
+function onTotalInput(billId, val, input) {
+  setBillTotal(billId, billInputNumber(val, input));
   updateBillComputedDisplays(billId);
   recalcAll();
   save();
 }
-function onFixedLineInput(billId, lineId, val) {
-  setLineAmount(billId, lineId, parseFloat(val)||0);
+function onFixedLineInput(billId, lineId, val, input) {
+  setLineAmount(billId, lineId, billInputNumber(val, input));
   updateBillComputedDisplays(billId);
   recalcAll();
   save();
@@ -3831,10 +3881,13 @@ function updateBillComputedDisplays(billId) {
   // Update per-line computed amount spans (class line-item-owed)
   if (bill.splitType==='pct') {
     const total = getBillTotal(bill.id);
+    const amounts = percentageAmounts(bill.lines, total);
+    const hint = card.querySelector('.total-breakdown');
+    if (hint) hint.textContent = BHBillMath.shareHint(bill.lines);
     const owedEls = card.querySelectorAll('.line-item-owed');
     bill.lines.forEach((line, i) => {
       if (owedEls[i]) {
-        const amt = total*(line.value/100);
+        const amt = amounts[i];
         owedEls[i].textContent = total ? fmtCurrency(amt) : '—';
       }
     });
@@ -3843,9 +3896,9 @@ function updateBillComputedDisplays(billId) {
   // Fixed bills: update remainder display div and hint text (no inputs touched)
   if (bill.splitType==='fixed') {
     const fixedTotal = getBillTotal(bill.id);
-    const remainId = bill.remainderLineId || (bill.lines[0] && bill.lines[0].id) || '';
-    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>s+getLineAmount(bill.id,l.id),0);
-    const remainderVal = Math.max(0, fixedTotal - otherSum);
+    const remainId = remainderId(bill);
+    const otherSum = bill.lines.filter(l=>l.id!==remainId).reduce((s,l)=>addMoney(s,getLineAmount(bill.id,l.id)),0);
+    const remainderVal = Math.max(0, addMoney(fixedTotal, -otherSum));
 
     const remDisplay = card.querySelector('#remainder-display-'+billId);
     if (remDisplay) remDisplay.textContent = fixedTotal > 0 ? fmtCurrency(remainderVal) : '—';
@@ -3853,7 +3906,8 @@ function updateBillComputedDisplays(billId) {
     const hint = card.querySelector('.total-breakdown');
     const remainLine = bill.lines.find(l=>l.id===remainId) || bill.lines[0] || {};
     const remPerson = getPerson(remainLine.personId || 'me');
-    if (hint) hint.innerHTML = fixedTotal > 0
+    if (hint) hint.innerHTML = otherSum > fixedTotal
+      ? 'Assigned amounts exceed the total by ' + fmtCurrency(addMoney(otherSum, -fixedTotal)) : fixedTotal > 0
       ? 'Remainder → <span style="color:'+remPerson.color+'">'+esc(remPerson.name)+'</span>'
       : 'Enter total, then adjust lines below';
   }
@@ -3868,27 +3922,13 @@ function updateLinePersonId(billId, lineId, val) {
   const line = bill?.lines.find(l=>l.id===lineId);
   if (line) { line.personId = val; refreshBillBody(billId); recalcAll(); save(); }
 }
-function updateLinePct(billId, lineId, val) {
+function updateLinePct(billId, lineId, val, input) {
   const bill = S.bills.find(b=>b.id===billId);
   const line = bill?.lines.find(l=>l.id===lineId);
   if (!line) return;
-  line.value = parseFloat(val)||0;
-  // Auto-fill: when all lines are non-zero and their sum is > 100 (i.e. dollar
-  // amounts were entered, not percentages), normalise to true percentages and
-  // set the bill total to their sum so the Amount column stays correct.
-  const allFilled = bill.lines.length > 0 && bill.lines.every(l => l.value > 0);
-  if (allFilled) {
-    const rawSum = bill.lines.reduce((s,l) => s+l.value, 0);
-    if (rawSum > 100) {
-      bill.lines.forEach(l => { l.value = parseFloat(((l.value/rawSum)*100).toFixed(4)); });
-      setBillTotal(billId, parseFloat(rawSum.toFixed(2)));
-      saveMonthSnapshot();
-      refreshBillBody(billId);
-      recalcAll();
-      save();
-      return;
-    }
-  }
+  // Percent edits must never reinterpret an intermediate keystroke as a new bill total.
+  line.value = Math.min(100, BHBillMath.nonnegative(val));
+  if (input && Number(val) !== line.value) input.value = line.value;
   updateBillComputedDisplays(billId);
   recalcAll();
   save();
@@ -3914,12 +3954,15 @@ function addLine(billId) {
   if (!bill) return;
   bill.lines.push({ id:'l'+Date.now(), desc:'', personId:'me', value:0, coveredById:null });
   refreshBillBody(billId);
+  recalcAll();
   save();
 }
 function removeLine(billId, lineId) {
   const bill = S.bills.find(b=>b.id===billId);
   if (!bill) return;
+  if (bill.lines.length <= 1) { toast('Keep at least one line per bill.'); return; }
   bill.lines = bill.lines.filter(l=>l.id!==lineId);
+  bill.remainderLineId = remainderId(bill);
   refreshBillBody(billId);
   recalcAll();
   save();
@@ -3933,6 +3976,7 @@ function removeBill(billId) {
     _reloading = true;
     clearTimeout(_saveTimer);
     renderBills();
+    recalcAll(false);
     try { await _flushState(); } finally { _reloading = false; }
   }, { okLabel:'Remove', danger:true });
 }
@@ -3962,6 +4006,11 @@ function addNewBill() {
   });
 }
 
+function refreshBillSubtitle(bill) {
+  const subtitle = document.getElementById(`bill-card-${bill.id}`)?.querySelector('.bill-sub');
+  if (subtitle) subtitle.innerHTML = billSubtitle(bill);
+}
+
 function refreshBillBody(billId) {
   const card = document.getElementById(`bill-card-${billId}`);
   if (!card) return;
@@ -3969,6 +4018,7 @@ function refreshBillBody(billId) {
   if (!bill) return;
   const body = card.querySelector('.bill-body');
   if (body) body.innerHTML = renderBillBody(bill);
+  refreshBillSubtitle(bill);
   // Update header totals
   const split = computeBillSplit(bill);
   const myShare = split['me'] || 0;
@@ -3988,8 +4038,8 @@ function refreshBillBody(billId) {
 // Called after every data mutation. Recomputes all derived displays (summary
 // cards, send/receive section, checklist, tab badge) and persists the month
 // snapshot for trend charts.
-function recalcAll() {
-  saveMonthSnapshot();
+function recalcAll(persist = true) {
+  if (persist) saveMonthSnapshot();
   renderSummary();
   renderSendPay();
   updateTabBadge();
@@ -4022,7 +4072,7 @@ function updateTabBadge() {
   let filled = 0;
   S.bills.forEach(bill => {
     if (bill.splitType === 'fixed') {
-      if (bill.lines.some(l => getLineAmount(bill.id, l.id) > 0)) filled++;
+      if (getBillTotal(bill.id) > 0 || bill.lines.some(l => getLineAmount(bill.id, l.id) > 0)) filled++;
     } else {
       if (getBillTotal(bill.id) > 0) filled++;
     }
@@ -4081,8 +4131,8 @@ function renderSummary() {
   S.people.filter(p => p.id !== 'me').forEach(person => {
     const d = owes[person.id] || { total:0, bills:[] };
     if (d.total === 0) return;
-    const isPaid = isPaymentReceived(person.id, mk);
-    const billList = d.bills.map(b=>`${b.name}: ${fmtCurrency(b.amount)}`).join(' · ');
+    const isPaid = d.total > 0 && isPaymentReceived(person.id, mk);
+    const billList = d.bills.map(b=>`${esc(b.name)}: ${fmtCurrency(b.amount)}`).join(' · ');
     const card = document.createElement('div');
     card.className = 'person-summary-card';
     card.style.setProperty('--pc', person.color);
@@ -4092,12 +4142,12 @@ function renderSummary() {
         <div class="ps-name">${esc(person.name)}</div>
         ${isPaid ? `<span style="font-size:10px;color:var(--green);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">✓ paid</span>` : ''}
       </div>
-      <div class="ps-amount" style="color:${isPaid ? 'var(--muted)' : 'var(--text)'};${isPaid ? 'text-decoration:line-through;' : ''}">${fmtCurrency(d.total)}</div>
+      <div class="ps-amount" style="color:${isPaid ? 'var(--muted)' : 'var(--text)'};${isPaid ? 'text-decoration:line-through;' : ''}">${d.total < 0 ? 'You owe ' : ''}${fmtCurrency(Math.abs(d.total))}</div>
       <div class="ps-bills">${billList || 'No bills assigned'}</div>
     `;
     cardsContainer.appendChild(card);
   });
-  if (cardsContainer.children.length === 0) {
+  if (cardsContainer.children.length === 0 && myTotal === 0) {
     cardsContainer.innerHTML = `<div class="empty-state" style="grid-column:span 2">
       <div class="empty-state-icon">💰</div>
       <div class="empty-state-title">Nothing to summarize yet</div>
@@ -4261,10 +4311,11 @@ function renderReceiveCards() {
       payBtn = `<button class="btn btn-green btn-sm" data-click="requestPayment('${person.id}')">💵 Cash App</button>`;
     } else if (person.payMethod === 'applecash') {
       payBtn = `<button class="btn btn-blue btn-sm" data-click="requestPayment('${person.id}')">Apple Cash</button>`;
-    } else if (person.payMethod === 'paypal') {
-      payBtn = `<button class="btn btn-blue btn-sm" data-click="requestPayment('${person.id}')">PayPal</button>`;
+
     }
 
+    // Do not construct a payment to the person who owes the balance.
+    if (isPaid || getResolvedCurrency() !== 'USD') payBtn = '';
     const emailBtn = person.email
       ? `<button class="btn btn-ghost btn-sm" data-click="openPersonEmail('${person.id}')">Send email</button>`
       : `<button class="btn btn-ghost btn-sm" data-person-id="${esc(person.id)}" data-click="openEmailSetup(this.dataset.personId)">Add email</button>`;
@@ -4285,13 +4336,13 @@ function renderReceiveCards() {
             <div class="receive-person-dot" style="background:${person.color}"></div>
             <div>
               <div class="receive-person-name">${esc(person.name)}</div>
-              <div class="receive-person-method">${payDesc}</div>
+              <div class="receive-person-method">${esc(payDesc)}</div>
             </div>
           </div>
           <div class="receive-actions">
             <div class="receive-amount" style="color:${isPaid ? 'var(--muted)' : 'var(--text)'};${isPaid ? 'text-decoration:line-through;' : ''}">${fmtCurrency(d.total)}</div>
             ${paidToggle}
-            ${emailBtn}
+            ${isPaid ? '' : emailBtn}
             ${payBtn}
             <button class="receive-expand" aria-label="Bill breakdown for ${esc(person.name)}" aria-expanded="false" aria-controls="receive-body-${esc(person.id)}" data-click="event.stopPropagation();toggleReceiveCard('${person.id}')">▾</button>
           </div>
@@ -4307,9 +4358,9 @@ function renderReceiveCards() {
           ${requestedHtml}
           <div style="margin-top:16px;">
             <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Email preview</div>
-            <div class="email-box" style="font-size:11px;max-height:160px;white-space:pre-wrap;">${buildPersonEmail(person.id)}</div>
+            <div class="email-box" style="font-size:11px;max-height:160px;white-space:pre-wrap;">${esc(buildPersonEmail(person.id))}</div>
             <div class="action-row">
-              <button class="btn btn-ghost btn-sm" data-click="openPersonEmail('${person.id}')">✉️ Open in Mail</button>
+              ${isPaid ? '' : emailBtn}
               <button class="btn btn-ghost btn-sm" data-click="copyPersonEmail('${person.id}')">📋 Copy</button>
               ${payBtn ? `<button class="btn btn-green btn-sm" data-click="requestPayment('${person.id}')">Request via ${esc(paymentLabel(person.payMethod))}</button>` : ''}
             </div>
@@ -4336,7 +4387,7 @@ function buildPersonEmail(personId) {
   else if (person.payMethod === 'venmo') payHint = "I'll send you a Venmo request for this amount.";
   else if (person.payMethod === 'cashapp') payHint = "I'll send you a Cash App request for this amount.";
   else if (person.payMethod === 'applecash') payHint = "I'll send you an Apple Cash request for this amount.";
-  else if (person.payMethod === 'paypal') payHint = "I'll send you a PayPal request for this amount.";
+
   else payHint = "Please send your share when you get a chance.";
 
   let lines = [
@@ -4358,7 +4409,34 @@ function buildPersonEmail(personId) {
   return lines.join('\n');
 }
 
-async function openPersonEmail(personId) {
+function reviewPaymentRequest(personId, action) {
+  const key = monthKey();
+  const person = getPerson(personId);
+  const amount = computePersonOwes()[personId]?.total;
+  if (!(amount > 0) || isPaymentReceived(personId, key)) {
+    toast('No unpaid balance for this person.');
+    return;
+  }
+  if (!S.requestDates[key]?.[personId]) return action(key);
+  const recipient = JSON.stringify(person);
+  const currency = getResolvedCurrency();
+  showConfirm('Already requested. Request ' + fmtCurrency(amount) + ' from ' + person.name + ' again?', ok => {
+    if (!ok) return;
+    if (key !== monthKey() || isPaymentReceived(personId, key) ||
+        amount !== computePersonOwes()[personId]?.total || currency !== getResolvedCurrency() ||
+        recipient !== JSON.stringify(getPerson(personId))) {
+      toast('Details changed. Review the balance again.');
+      return;
+    }
+    action(key);
+  }, {okLabel:'Request again'});
+}
+
+function openPersonEmail(personId) {
+  return reviewPaymentRequest(personId, key => sendPersonSummary(personId, key));
+}
+
+async function sendPersonSummary(personId, key) {
   const person = getPerson(personId);
   const owes = computePersonOwes();
   const d = owes[personId] || { total:0, bills:[] };
@@ -4383,36 +4461,37 @@ async function openPersonEmail(personId) {
         monthLabel:  monthLabelLong(monthKey()),
         bills:       d.bills,
         total:       d.total,
-        payMethod:   person.payMethod,
-        payId:       person.payId || '',
-        zelleUrl:    person.zelleUrl || '',
+        payMethod:   'none',
         currencyCode: getResolvedCurrency(),
       })
     });
     const data = await res.json();
     if (res.ok) {
-      markCheck('email_' + personId);
-      recordPaymentRequest(personId);
+      markCheck('email_' + personId, key);
+      recordPaymentRequest(personId, key);
       toast('✓ Email sent to ' + person.name + ' (' + person.email + ')');
       btns.forEach(b => { b.textContent = '✓ Sent'; b.style.color = 'var(--green)'; });
     } else {
       // Fall back to mailto if API not configured
       if (data.error && data.error.includes('No email provider')) {
+        if (key !== monthKey() || isPaymentReceived(personId, key)) {
+          toast('Review the original month before opening Mail.');
+          btns.forEach(b => { b.textContent = 'Send email'; b.disabled = false; });
+          return;
+        }
         const body = buildPersonEmail(personId);
-        const subject = encodeURIComponent('Bills for ' + monthLabelLong(monthKey()));
-        window.open('mailto:' + person.email + '?subject=' + subject + '&body=' + encodeURIComponent(body));
-        markCheck('email_' + personId);
-        recordPaymentRequest(personId);
-        toast('No relay configured — opening mail client instead');
-        btns.forEach(b => { b.textContent = '✉️ Email'; b.disabled = false; });
+        const subject = encodeURIComponent('Bills for ' + monthLabelLong(key));
+        window.open('mailto:' + encodeURIComponent(person.email).replace('%40','@') + '?subject=' + subject + '&body=' + encodeURIComponent(body), '_blank', 'noopener');
+        confirmRequestSent(personId, key, 'email');
+        btns.forEach(b => { b.textContent = 'Send email'; b.disabled = false; });
       } else {
         toast('✗ Send failed: ' + (data.error || 'Unknown error'));
-        btns.forEach(b => { b.textContent = '✉️ Email'; b.disabled = false; });
+        btns.forEach(b => { b.textContent = 'Send email'; b.disabled = false; });
       }
     }
   } catch(e) {
     toast('✗ ' + e.message);
-    btns.forEach(b => { b.textContent = '✉️ Email'; b.disabled = false; });
+    btns.forEach(b => { b.textContent = 'Send email'; b.disabled = false; });
   }
 }
 
@@ -4480,36 +4559,31 @@ function openAppleCash(personId) {
   }
 }
 
-function openPayPal(personId) {
-  const person = getPerson(personId);
-  const owes = computePersonOwes();
-  const amt = owes[personId]?.total || 0;
-  const url = paypalMeUrl(person.payId, amt, getResolvedCurrency());
-  window.open(url, '_blank', 'noopener');
-  toast('PayPal opened — request ' + fmtCurrency(amt) + ' from ' + person.name);
+function confirmRequestSent(personId, key, method) {
+  showConfirm('Did you send the request to ' + getPerson(personId).name + '?', sent => {
+    if (!sent || isPaymentReceived(personId, key)) return;
+    markCheck(method + '_' + personId, key);
+    recordPaymentRequest(personId, key);
+  }, {okLabel:'Yes, sent'});
 }
 
 function requestPayment(personId) {
-  const person = getPerson(personId);
-  recordPaymentRequest(personId);
-  if (person.payMethod === 'zelle') {
-    markCheck('zelle_' + personId);
-    openZelle(personId);
-  } else if (person.payMethod === 'venmo') {
-    markCheck('venmo_' + personId);
-    openVenmo(personId);
-  } else if (person.payMethod === 'cashapp') {
-    markCheck('cashapp_' + personId);
-    openCashApp(personId);
-  } else if (person.payMethod === 'applecash') {
-    markCheck('applecash_' + personId);
-    openAppleCash(personId);
-  } else if (person.payMethod === 'paypal') {
-    markCheck('paypal_' + personId);
-    openPayPal(personId);
-  } else {
-    toast('Payment request date recorded for ' + person.name);
-  }
+  reviewPaymentRequest(personId, key => {
+    const person = getPerson(personId);
+    const method = person.payMethod;
+    const actions = new Map([['zelle',openZelle],['venmo',openVenmo],['cashapp',openCashApp],['applecash',openAppleCash]]);
+    const open = actions.get(method);
+    if (!open || getResolvedCurrency() !== 'USD') {
+      toast('Use a bill summary to request this balance.');
+      return;
+    }
+    if (!person.payId && !(method === 'zelle' && safeWebUrl(person.zelleUrl))) {
+      toast('Add payment details for ' + person.name + ' in Settings.');
+      return;
+    }
+    open(personId);
+    confirmRequestSent(personId, key, method);
+  });
 }
 
 // ── SEND section ────────────────────────────────
@@ -4528,7 +4602,7 @@ function renderSendCards() {
 
   // Sort: overdue first, then soon, then upcoming (by day asc), then no due date
   const urgencyOrder = { overdue: 0, soon: 1, upcoming: 2 };
-  const sortedBills = [...S.bills].sort((a, b) => {
+  const sortedBills = S.bills.filter(bill => !bill.paidById || bill.paidById === 'me').sort((a, b) => {
     const ua = dueUrgency(a.dueDay), ub = dueUrgency(b.dueDay);
     if (!ua && !ub) return 0;
     if (!ua) return 1;
@@ -4538,17 +4612,21 @@ function renderSendCards() {
     return (a.dueDay || 99) - (b.dueDay || 99);
   });
 
+  if (!sortedBills.length) {
+    container.textContent = 'Other members pay these bills. Check Summary for your balance.';
+    return;
+  }
   container.innerHTML = sortedBills.map(bill => {
     const split = computeBillSplit(bill);
     const myAmt = split['me'] || 0;
-    const billTotal = getBillTotal(bill.id) || bill.lines.reduce((s,l)=>s+getLineAmount(bill.id,l.id),0);
+    const billTotal = getBillTotal(bill.id);
     const url = bill.payUrl || '';
     const hasUrl = url.length > 0;
 
     // Only allow https URLs, matching the iOS bhSafeWebURL posture.
     const safePayUrl = hasUrl ? safeWebUrl(url) : '';
     const payBtn = safePayUrl
-      ? `<a class="btn btn-green btn-sm" href="${esc(safePayUrl)}" target="_blank" rel="noopener noreferrer" data-click="markCheck('pay_${bill.id}')">Open payment website ↗</a>`
+      ? `<a class="btn btn-green btn-sm" href="${esc(safePayUrl)}" target="_blank" rel="noopener noreferrer">Open payment website ↗</a>`
       : '';
 
     return `
@@ -4640,25 +4718,27 @@ function buildChecklistDefs() {
   S.people.filter(p=>p.id!=='me').forEach(person => {
     const d = owes[person.id] || { total:0 };
     if (d.total === 0) return;
-    if (person.payMethod === 'zelle') {
+    if (d.total < 0) {
+      defs.push({id:'payback_'+person.id, label:'Pay '+person.name+' '+fmtCurrency(-d.total), meta:'Pay'});
+      return;
+    }
+    if (isPaymentReceived(person.id)) return;
+    const method = getResolvedCurrency() === 'USD' ? person.payMethod : '';
+    if (method === 'zelle') {
       defs.push({ id:'zelle_'+person.id, label:'Send Zelle request to '+person.name, meta:'Collect' });
-    } else if (person.payMethod === 'venmo') {
+    } else if (method === 'venmo') {
       defs.push({ id:'venmo_'+person.id, label:'Send Venmo request to '+person.name, meta:'Collect' });
-    } else if (person.payMethod === 'cashapp') {
+    } else if (method === 'cashapp') {
       defs.push({ id:'cashapp_'+person.id, label:'Send Cash App request to '+person.name, meta:'Collect' });
-    } else if (person.payMethod === 'applecash') {
+    } else if (method === 'applecash') {
       defs.push({ id:'applecash_'+person.id, label:'Send Apple Cash request to '+person.name, meta:'Collect' });
-    } else if (person.payMethod === 'paypal') {
-      defs.push({ id:'paypal_'+person.id, label:'Send PayPal request to '+person.name, meta:'Collect' });
     }
     defs.push({ id:'email_'+person.id, label:'Email bill summary to '+person.name, meta:'Collect' });
   });
   // Dynamic per-bill pay items (skip auto-pay bills)
   S.bills.forEach(bill => {
-    if (bill.autoPay) return;
-    if (bill.payUrl) {
-      defs.push({ id:'pay_'+bill.id, label:'Pay '+bill.name, meta:'Pay' });
-    }
+    if (bill.autoPay || (bill.paidById && bill.paidById !== 'me')) return;
+    defs.push({ id:'pay_'+bill.id, label:'Pay '+bill.name, meta:'Pay' });
   });
   return defs;
 }
@@ -4668,6 +4748,7 @@ function renderChecklist() {
   const done = S.checklist[k] || {};
   const el = document.getElementById('checklist');
   if (!el) return;
+  const focused = el.contains(document.activeElement) ? document.activeElement.dataset.itemId : null;
   const defs = buildChecklistDefs();
   if (!defs.length) {
     el.innerHTML = `<div class="empty-state" style="padding:32px 16px;">
@@ -4678,12 +4759,17 @@ function renderChecklist() {
     return;
   }
   el.innerHTML = defs.map(item => `
-    <div class="check-item ${done[item.id]?'done':''}" data-click="toggleCheck('${item.id}')">
-      <div class="check-box">${done[item.id]?'✓':''}</div>
-      <div class="check-label">${item.label}</div>
-      <div class="check-meta">${item.meta}</div>
-    </div>
+    <button class="check-item ${done[item.id]?'done':''}" type="button" aria-pressed="${!!done[item.id]}"
+            data-item-id="${esc(item.id)}" data-click="toggleCheck(this.dataset.itemId)">
+      <span class="check-box" aria-hidden="true">${done[item.id]?'✓':''}</span>
+      <span class="check-label">${esc(item.label)}</span>
+      <span class="check-meta">${esc(item.meta)}</span>
+    </button>
   `).join('');
+  if (focused) {
+    const button = [...el.querySelectorAll('[data-item-id]')].find(item => item.dataset.itemId === focused);
+    button?.focus({preventScroll:true});
+  }
 }
 
 function toggleCheck(id) {
@@ -4692,11 +4778,14 @@ function toggleCheck(id) {
   S.checklist[k][id] = !S.checklist[k][id];
   save();
   renderChecklist();
-  if (id.startsWith('pay_')) renderBills();
+  if (id.startsWith('pay_')) {
+    const bill = S.bills.find(item => 'pay_' + item.id === id);
+    if (bill) refreshBillSubtitle(bill);
+    renderSendCards();
+  }
 }
 
-function markCheck(id) {
-  const k = monthKey();
+function markCheck(id, k = monthKey()) {
   if (!S.checklist[k]) S.checklist[k] = {};
   S.checklist[k][id] = true;
   save();
@@ -4807,8 +4896,13 @@ function renderTrendsPersonView() {
 }
 
 function getBillTotalForMonth(monthData, bill) {
-  if (!monthData) return 0;
-  return monthData.totals?.[bill.id] || 0;
+  if (!monthData || !bill) return 0;
+  const total = monthData.totals?.[bill.id];
+  if (total != null) return total;
+  if (bill.splitType !== 'fixed') return 0;
+  const remainder = remainderId(bill);
+  return bill.lines.filter(l => l.id !== remainder).reduce(
+    (sum, line) => addMoney(sum, monthData.amounts?.[bill.id]?.[line.id] ?? 0), 0);
 }
 
 function renderTrendsBillView() {
@@ -5139,10 +5233,10 @@ function renderEmailProviderFields(cfg) {
   if (!provider) { el.innerHTML = ''; return; }
 
   const v = (key, placeholder) =>
-    `<input type="text" id="em-${key}" placeholder="${placeholder}" value="${esc(cfg&&cfg[key]||'')}"
+    `<input type="text" aria-label="${({smtpHost:'SMTP host',smtpPort:'SMTP port',smtpUser:'SMTP username',mailgunDomain:'Mailgun domain'})[key] || key}" id="em-${key}" placeholder="${placeholder}" value="${esc(cfg&&cfg[key]||'')}"
             style="font-size:12px;" autocomplete="off">`;
   const pw = (key, placeholder) =>
-    `<input type="password" id="em-${key}" placeholder="${placeholder}" value="${esc(cfg&&cfg[key]||'')}"
+    `<input type="password" aria-label="${key === 'smtpPass' ? 'SMTP password' : 'Provider API key'}" id="em-${key}" placeholder="${placeholder}" value="${esc(cfg&&cfg[key]||'')}"
             style="font-size:12px;" autocomplete="new-password">`;
 
   const fields = {
@@ -5198,7 +5292,7 @@ function getEmailConfigFromForm() {
   };
   (providerFields[provider]||[]).forEach(f => {
     const el = document.getElementById('em-'+f);
-    if (el) cfg[f] = el.value.trim();
+    if (el) cfg[f] = f === 'smtpPass' ? el.value : el.value.trim();
   });
   return cfg;
 }
@@ -5215,6 +5309,11 @@ async function saveEmailConfig() {
       body: JSON.stringify(cfg)
     });
     if (res.ok) {
+      // Clear the raw secret from the form immediately after a successful save.
+      for (const key of ['smtpPass','sendgridApiKey','resendApiKey','mailgunApiKey']) {
+        const field = document.getElementById('em-'+key);
+        if (field?.value) field.value = '••••••••••••';
+      }
       _emailCfgLoaded = false; // force reload next time
       statusEl.textContent = '✓ Saved';
       statusEl.className = 'status-ok';
@@ -5637,7 +5736,7 @@ document.getElementById('yearSel').addEventListener('change', onMonthChange);
 function onMonthChange() {
   autoFillPreservedBills();
   renderBills();
-  recalcAll();
+  if (!S.bills.length) recalcAll(false);
 }
 
 // When switching to a new month, bills with "Carry amounts forward" enabled
@@ -5710,7 +5809,7 @@ async function init() {
   _reloading = true;
   try {
     await load();
-    normalizeState(); applyTheme(); renderBills(); recalcAll();
+    normalizeState(); applyTheme(); renderBills(); recalcAll(false);
     document.getElementById('app').hidden = false;
     document.getElementById('connection-panel').hidden = true;
     hideBanner(); updateSyncStatus(); connectSSE();

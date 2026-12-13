@@ -1,5 +1,6 @@
 'use strict';
 const Decimal = require('./decimal-json');
+const {distribute} = require('./public/bill-math');
 const {SyncError} = require('./sync-store');
 const max = value => value > 0n ? value : 0n;
 function digits(currency) {
@@ -50,18 +51,7 @@ function shares(bill, month, fractionDigits) {
   } else {
     const total = Decimal.units(financial(month.totals?.[bill.id] ?? 0),fractionDigits);
     const weights = lines.map(line => line.value ?? 0);
-    const count = BigInt(lines.length);
-    if (weights.every(value => Decimal.compare(financial(value),0) === 0) || autoEven(weights)) {
-      const extraStart = count - total % count;
-      allocated = lines.map((_line,index) => total / count + (BigInt(index) >= extraStart ? 1n : 0n));
-    } else {
-      const exactWeights = aligned(weights).values, sum = exactWeights.reduce((a,b) => a + b,0n);
-      const numerators = exactWeights.map(weight => total * weight);
-      allocated = numerators.map(numerator => numerator / sum);
-      const remaining = total - allocated.reduce((a,b) => a + b,0n);
-      const order = numerators.map((numerator,index) => ({index,remainder:numerator % sum})).sort((a,b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1);
-      for (let index = 0; index < Number(remaining); index++) allocated[order[index].index]++;
-    }
+    allocated = distribute(total, aligned(weights).values, autoEven(weights));
   }
   return lines.map((line,index) => ({line,payerId:line.coveredById || line.personId,units:allocated[index]}));
 }

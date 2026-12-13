@@ -1332,27 +1332,34 @@ app.get('/api/email/config', (req, res) => {
   } catch { res.json(null); }
 });
 
-// PUT /api/email/config — save full config including secrets.
-// Because the GET endpoint returns masked secrets (e.g. "SG.••••••••"), the
-// frontend might send those masked values back unchanged. To avoid overwriting
-// the real secret with dots, we detect masked values and keep the original.
+// A client may omit a masked secret. Keep it only for the same destination.
 app.put('/api/email/config', (req, res) => {
   const body = req.body;
-  if (!body || !body.provider) return res.status(400).json({ error: 'provider required' });
-
-  // Load existing config for merge — allows partial updates without losing fields
+  const secretFields = ['mailgunApiKey','sendgridApiKey','resendApiKey','smtpPass'];
+  const textFields = ['fromEmail','fromName','smtpHost','smtpUser','mailgunRegion','mailgunDomain',...secretFields];
+  if (!body || !['smtp','mailgun','sendgrid','resend'].includes(body.provider) ||
+      textFields.some(field => body[field] != null && (typeof body[field] !== 'string' || /[\r\n]/.test(body[field]))) ||
+      (body.smtpPort != null && body.smtpPort !== '' && (!/^\d{1,5}$/.test(String(body.smtpPort)) ||
+        !['string','number'].includes(typeof body.smtpPort) || Number(body.smtpPort) < 1 || Number(body.smtpPort) > 65535)) ||
+      (body.smtpSecure != null && typeof body.smtpSecure !== 'boolean')) {
+    return res.status(400).json({error:'Check the email provider, server, and port.'});
+  }
   let existing = {};
   const row = stmts.getEmailCfg.get(req.userId);
   if (row) { try { existing = JSON.parse(row.config); } catch {} }
-
-  // Merge new values on top of existing, then fix up any masked secrets
-  const secretFields = ['mailgunApiKey','sendgridApiKey','resendApiKey','smtpPass'];
-  const merged = { ...existing, ...body };
-  secretFields.forEach(f => {
-    if (body[f] && body[f].includes('••••')) {
-      merged[f] = existing[f]; // keep original — user didn't change this field
-    }
-  });
+  const merged = { ...existing, provider:body.provider };
+  for (const field of [...textFields, 'smtpPort', 'smtpSecure']) {
+    const value = body[field];
+    if (value == null || (secretFields.includes(field) && value.includes('••••'))) continue;
+    merged[field] = value;
+  }
+  const smtpIdentity = cfg => JSON.stringify([
+    (cfg.smtpHost || '').trim().toLowerCase(), Number(cfg.smtpPort || 587), cfg.smtpUser || '', !!cfg.smtpSecure
+  ]);
+  if (existing.smtpPass && smtpIdentity(existing) !== smtpIdentity(merged) &&
+      (body.smtpPass == null || body.smtpPass.includes('••••'))) {
+    return res.status(400).json({error:'Re-enter the SMTP password after changing the server or account.'});
+  }
 
   stmts.setEmailCfg.run(req.userId, JSON.stringify(merged));
   res.json({ ok: true });
@@ -1364,48 +1371,52 @@ app.post('/api/email/test', emailLimiter, async (req, res) => {
   if (!row) return res.status(400).json({ error: 'No email config saved' });
   let cfg;
   try { cfg = JSON.parse(row.config); } catch { return res.status(400).json({ error: 'Invalid config' }); }
-  const { html, text } = buildEmailHtml({
-    greeting: 'Hey there,',
-    personName: 'You',
-    accentColor: '#F5A800',
-    monthLabel: 'Test Email',
-    bills: [{ name: 'Electric', amount: 85.00 }, { name: 'Internet', amount: 59.99 }],
-    total: 144.99,
-    payMethod: 'none',
-    fromName: cfg.fromName || 'BillHive',
-  });
   try {
+    const { html, text } = buildEmailHtml({
+      greeting: 'Hey there,',
+      personName: 'You',
+      accentColor: '#F5A800',
+      monthLabel: 'Test Email',
+      bills: [{ name: 'Electric', amount: 85.00 }, { name: 'Internet', amount: 59.99 }],
+      total: 144.99,
+      payMethod: 'none',
+      fromName: cfg.fromName || 'BillHive',
+    });
     await sendEmail(cfg, cfg.fromEmail, 'BillHive — Test Email', html, text);
     res.json({ ok: true, message: `Test email sent to ${cfg.fromEmail}` });
-  } catch(e) {
-    res.status(500).json({ error: e.message });
+  } catch {
+    res.status(502).json({error:'Test email failed. Check the email relay settings.'});
   }
 });
 
 // POST /api/email/send — send bill summary to a person
 app.post('/api/email/send', emailLimiter, async (req, res) => {
-  const { to, greeting, personName, accentColor, monthLabel, bills, total, payMethod, payId, zelleUrl, currencyCode } = req.body;
-  if (!to) return res.status(400).json({ error: 'recipient (to) required' });
+  const { to, greeting, personName, accentColor, monthLabel, bills, total, payMethod, payId, zelleUrl, currencyCode } = req.body || {};
+  const address = /^[^\s@<>,;]+@[^\s@<>,;]+$/;
+  if (typeof to !== 'string' || !address.test(to) || typeof monthLabel !== 'string' || /[\r\n]/.test(monthLabel) ||
+      !Number.isFinite(total) || !Array.isArray(bills) ||
+      bills.some(bill => !bill || typeof bill.name !== 'string' || !Number.isFinite(bill.amount)) ||
+      [greeting,personName,accentColor,payMethod,payId,zelleUrl,currencyCode].some(v => v != null && typeof v !== 'string') ||
+      (currencyCode && !/^[a-z]{3}$/i.test(currencyCode))) {
+    return res.status(400).json({error:'Check the recipient, month, currency, and bill amounts.'});
+  }
 
   const row = stmts.getEmailCfg.get(req.userId);
   if (!row) return res.status(400).json({ error: 'No email provider configured. Set it up in Settings → Email.' });
   let cfg;
   try { cfg = JSON.parse(row.config); } catch { return res.status(400).json({ error: 'Invalid email config' }); }
 
-  const { html, text } = buildEmailHtml({
-    greeting, personName, accentColor,
-    monthLabel, bills, total, payMethod, payId, zelleUrl,
-    fromName: cfg.fromName || 'BillHive',
-    currencyCode: currencyCode || 'USD',
-  });
-
-  const subject = `Bills for ${monthLabel}`;
   try {
-    await sendEmail(cfg, to, subject, html, text);
+    const { html, text } = buildEmailHtml({
+      // Older clients send the recipient's handles. Do not direct the recipient
+      // to pay those handles without a verified creditor and direction.
+      greeting, personName, accentColor, monthLabel, bills, total, payMethod: 'none',
+      fromName: cfg.fromName || 'BillHive', currencyCode: currencyCode || 'USD',
+    });
+    await sendEmail(cfg, to, `Bills for ${monthLabel}`, html, text);
     res.json({ ok: true });
-  } catch(e) {
-    console.error('Email send failed:', e.message);
-    res.status(500).json({ error: e.message });
+  } catch {
+    res.status(502).json({error:'Email delivery failed. Check the email relay settings.'});
   }
 });
 

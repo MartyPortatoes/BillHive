@@ -126,7 +126,10 @@ test('bill editor escapes synchronized names and descriptions in HTML attributes
   const render=source.slice(source.indexOf('function renderBillBody('),source.indexOf('function toggleBill('));
   const malicious='\"><img src=x onerror=alert(1)><button data-click="clearAll()">';
   const context={getBillTotal:()=>10,getCurrSymbol:()=> '$',fmtCurrency:String,getPerson:()=>({name:malicious,color:'#123456'}),S:{people:[{id:'me',name:malicious}]},ordinal:String};
-  vm.createContext(context);vm.runInContext(esc+render,context);
+  context.BHBillMath = require('../public/bill-math');
+  context._currFmt = new Intl.NumberFormat('en',{style:'currency',currency:'USD'});
+  const helpers = source.slice(source.indexOf('function currencyDigits('),source.indexOf('function computeBillSplit('));
+  vm.createContext(context);vm.runInContext(esc+helpers+render,context);
   const result=context.renderBillBody({id:'bill',icon:malicious,name:malicious,color:'#123456',splitType:'pct',lines:[{id:'line',desc:malicious,personId:'me',value:100}]});
   assert.ok(!result.includes('<img src=x'));assert.ok(!result.includes('<button data-click="clearAll()">'));
   assert.match(result,/&lt;img/);
@@ -244,4 +247,29 @@ test('joined trip participants edit full details without overwriting other parti
   assert.equal((await request(path+'/trip',{method:'PUT',body:{base,trip:JSON.parse('{"id":"collaborative-trip","__proto__":{"admin":true}}')}})).status,400);
   await request('/api/trips/'+original.id+'/invite/guest',{method:'DELETE',headers:owner});
   assert.equal((await request(path+'/trip',{method:'PUT',body:{base:reread,trip:removal}})).status,410);
+});
+
+test('email configuration hides entire credentials and binds a stored password to its account', async()=>{
+  const url='/api/email/config';
+  const put=body=>request(url,{method:'PUT',headers:proxy,body});
+  const get=async()=> (await request(url,{headers:proxy})).json();
+  const config={provider:'smtp',smtpHost:'mail.example.test',smtpUser:'household',smtpPass:'abc',smtpPort:587};
+  assert.equal((await put(config)).status,200);
+  const masked=await get();
+  assert.match(masked.smtpPass,/^•+$/);
+  assert.equal((await put({...masked,fromName:'Home'})).status,200);
+  assert.equal((await put({provider:'smtp',smtpHost:'other.example.test'})).status,400);
+  assert.equal((await put({...masked,smtpUser:'another'})).status,400);
+  assert.equal((await get()).smtpHost,config.smtpHost);
+  assert.equal((await put({...masked,smtpHost:'other.example.test',smtpPass:'new test password'})).status,200);
+  assert.equal((await get()).smtpHost,'other.example.test');
+  assert.equal((await put({provider:'smtp',smtpPass:123})).status,400);
+});
+test('invalid mail summaries fail validation before a message is built', async()=>{
+  const body={to:'person@example.test',monthLabel:'January',total:10,bills:[{name:'Rent',amount:10}]};
+  for(const patch of [{bills:null},{currencyCode:'invalid'},{to:'one@example.test,two@example.test'}]){
+    const res=await request('/api/email/send',{method:'POST',headers:proxy,body:{...body,...patch}});
+    assert.equal(res.status,400);
+  }
+  assert.equal((await request('/api/health')).status,200);
 });

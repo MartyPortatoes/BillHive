@@ -53,6 +53,8 @@ const EMAIL_SANITIZE_OPTS = {
 async function post(url, headers, body) {
   const res = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
@@ -65,6 +67,8 @@ async function postForm(url, headers, formData) {
   // Mailgun uses form-encoded
   const res = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       ...headers,
@@ -127,6 +131,9 @@ async function sendViaSmtp(cfg, to, subject, html, text) {
       user: cfg.smtpUser,
       pass: cfg.smtpPass,
     },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
     requireTLS: true,
     tls: { rejectUnauthorized: true },
     disableFileAccess: true,
@@ -172,7 +179,7 @@ function maskConfig(cfg) {
   const masked = { ...cfg };
   const secretFields = ['mailgunApiKey','sendgridApiKey','resendApiKey','smtpPass'];
   secretFields.forEach(f => {
-    if (masked[f]) masked[f] = masked[f].slice(0, 4) + '••••••••••••';
+    if (masked[f]) masked[f] = '••••••••••••';
   });
   return masked;
 }
