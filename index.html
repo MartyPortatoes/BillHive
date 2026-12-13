@@ -2341,7 +2341,7 @@ function renderCheckShareSection(check, recovery = false) {
 }
 function renderCheckAssigneeChips(check, item) {
   const explicit = asList(item.sharedByParticipantIds);
-  const allSelected = !explicit.length;
+  const allSelected = !explicit.length || (explicit.length === activeTripMembers(trip).length && activeTripMembers(trip).every(m=>explicit.includes(m.id)));
   return `<div class="mode-chip-row">
     <button class="mode-select-chip ${allSelected ? 'active' : ''}" data-click="setCheckItemEveryone('${check.id}','${item.id}')">Everyone</button>
     ${checkParticipants(check).map(participant => {
@@ -2542,6 +2542,15 @@ function sharedTripsList() {
 function tripMembers(trip) {
   return Array.isArray(trip?.members) ? trip.members : [];
 }
+function activeTripMembers(trip) {
+  return tripMembers(trip).filter(member => !member.retired);
+}
+function freezeTripSplits(trip) {
+  const ids = activeTripMembers(trip).map(member => member.id);
+  for (const expense of tripExpenses(trip)) {
+    if (!expense.splitBetweenIds?.length) expense.splitBetweenIds = [...ids];
+  }
+}
 function tripExpenses(trip) {
   return Array.isArray(trip?.expenses) ? trip.expenses : [];
 }
@@ -2562,7 +2571,7 @@ function tripSpend(trip) {
 function expenseSplitIds(trip, expense) {
   const explicit = asList(expense?.splitBetweenIds);
   if (explicit.length) return explicit;
-  return tripMembers(trip).map(member => member.id);
+  return activeTripMembers(trip).map(member => member.id);
 }
 function expensePaidByAmounts(expense) {
   const amount = asNumber(expense?.amount);
@@ -2595,7 +2604,7 @@ function tripMemberPaid(trip, memberId) {
   }, 0);
 }
 function tripSettlementAdjustment(trip, memberId) {
-  return tripSettlements(trip).reduce((sum, settlement) => {
+  return tripSettlements(trip).filter(row=>!row.voidedById).reduce((sum, settlement) => {
     const amount = asNumber(settlement.amount);
     if (settlement.fromMemberId === memberId) return sum + amount;
     if (settlement.toMemberId === memberId) return sum - amount;
@@ -2691,7 +2700,8 @@ function updateTripDate(tripId, field, value) {
 function addTripMemberFromPerson(tripId, personId) {
   const trip = findTrip(tripId);
   const person = S.people.find(p => p.id === personId);
-  if (!trip || !person) return;
+  if (!trip || !person || trip.isArchived) return;
+  freezeTripSplits(trip);
   if (!Array.isArray(trip.members)) trip.members = [];
   if (trip.members.some(m => m.linkedPersonId === person.id)) return;
   trip.members.push(makeTripMemberFromPerson(person));
@@ -2704,7 +2714,8 @@ function addTripMemberFromSelect(tripId) {
 }
 function addAllTripHousehold(tripId) {
   const trip = findTrip(tripId);
-  if (!trip) return;
+  if (!trip || trip.isArchived) return;
+  freezeTripSplits(trip);
   if (!Array.isArray(trip.members)) trip.members = [];
   const existing = new Set(tripMembers(trip).map(m => m.linkedPersonId).filter(Boolean));
   S.people.forEach(person => {
@@ -2720,7 +2731,8 @@ function addTripMemberByName(tripId) {
   showPrompt('Add trip member', 'Name', name => {
     if (!name) return;
     const trip = findTrip(tripId);
-    if (!trip) return;
+    if (!trip || trip.isArchived) return;
+    freezeTripSplits(trip);
     trip.members.push({ id: uid('tm'), name, linkedPersonId: null });
     renderTrips();
     save();
@@ -2728,39 +2740,40 @@ function addTripMemberByName(tripId) {
 }
 function removeTripMember(tripId, memberId) {
   const trip = findTrip(tripId);
-  if (!trip) return;
-  trip.members = tripMembers(trip).filter(m => m.id !== memberId);
-  const fallbackId = trip.members[0]?.id || '';
-  trip.expenses = tripExpenses(trip).map(expense => {
-    const paid = expensePaidByAmounts(expense);
-    const removedPaid = asNumber(paid[memberId]);
-    delete paid[memberId];
-    if (removedPaid > 0 && fallbackId) paid[fallbackId] = asNumber(paid[fallbackId]) + removedPaid;
-    expense.paidByAmounts = paid;
-    expense.paidById = Object.keys(paid)[0] || '';
-    expense.splitBetweenIds = asList(expense.splitBetweenIds).filter(id => id !== memberId);
-    return expense;
-  });
-  trip.settlements = tripSettlements(trip).filter(s => s.fromMemberId !== memberId && s.toMemberId !== memberId);
+  if (!trip || trip.isArchived) return;
+  const member = tripMembers(trip).find(m => m.id === memberId);
+  if (!member || member.retired) return;
+  if (member.id === (trip.creatorMemberId || tripMembers(trip).find(m=>m.linkedPersonId==='me')?.id || tripMembers(trip)[0]?.id)) {
+    toast('Keep the trip owner on the roster.'); return;
+  }
+  freezeTripSplits(trip);
+  const used = tripExpenses(trip).some(e=>e.splitBetweenIds.includes(memberId) ||
+      Object.hasOwn(expensePaidByAmounts(e),memberId)) ||
+    tripSettlements(trip).some(s=>[s.fromMemberId,s.toMemberId].includes(memberId));
+  if (used) {
+    member.retired = true;
+    toast('Retired from new expenses. History and invitation kept.');
+  } else trip.members = tripMembers(trip).filter(m=>m.id!==memberId);
   renderTrips();
   save();
 }
 function memberSelectOptions(trip, selectedId) {
-  return tripMembers(trip).map(member =>
+  return tripMembers(trip).filter(m=>!m.retired || m.id===selectedId).map(member =>
     `<option value="${esc(member.id)}" ${member.id === selectedId ? 'selected' : ''}>${esc(member.name || member.id)}</option>`
   ).join('');
 }
 function addTripExpense(tripId) {
   const trip = findTrip(tripId);
-  if (!trip) return;
-  const payerId = tripMembers(trip).find(m => m.linkedPersonId === 'me')?.id || tripMembers(trip)[0]?.id || '';
+  if (!trip || trip.isArchived) return;
+  if (!activeTripMembers(trip).length) { toast('Add an active member first.'); return; }
+  const payerId = activeTripMembers(trip).find(m => m.linkedPersonId === 'me')?.id || activeTripMembers(trip)[0]?.id || '';
   const expense = {
     id: uid('ex'),
     name: 'Expense',
     amount: 0,
     paidByAmounts: payerId ? { [payerId]: 0 } : {},
     paidById: payerId,
-    splitBetweenIds: [],
+    splitBetweenIds: activeTripMembers(trip).map(member=>member.id),
     dateISO: new Date().toISOString(),
     category: 'other',
     customCategoryName: '',
@@ -2824,7 +2837,7 @@ function removeTripExpense(tripId, expenseId) {
 function setTripExpenseEveryone(tripId, expenseId) {
   const expense = tripExpenses(findTrip(tripId)).find(e => e.id === expenseId);
   if (!expense) return;
-  expense.splitBetweenIds = [];
+  expense.splitBetweenIds = activeTripMembers(findTrip(tripId)).map(m=>m.id);
   renderTrips();
   save();
 }
@@ -2833,11 +2846,12 @@ function toggleTripExpenseSplitter(tripId, expenseId, memberId) {
   const expense = tripExpenses(trip).find(e => e.id === expenseId);
   if (!trip || !expense) return;
   let ids = asList(expense.splitBetweenIds);
-  if (!ids.length) ids = tripMembers(trip).map(m => m.id);
+  if (!ids.length) ids = activeTripMembers(trip).map(m => m.id);
   ids = ids.includes(memberId)
     ? ids.filter(id => id !== memberId)
     : [...ids, memberId];
-  expense.splitBetweenIds = ids.length === tripMembers(trip).length ? [] : ids;
+  if (!ids.length) { toast('Keep at least one member in the split.'); return; }
+  expense.splitBetweenIds = ids;
   renderTrips();
   save();
 }
@@ -3127,27 +3141,47 @@ function renderItineraryAttachments(trip, event) {
     <input type="file" data-change="uploadItineraryAttachment('${trip.id}','${event.id}',this)">
   </div>`;
 }
-function recordTripSettlementWeb(tripId, fromMemberId, toMemberId, amount) {
+function recordTripSettlementWeb(tripId, fromMemberId, toMemberId, amount, replacesId = null) {
   const trip = findTrip(tripId);
-  if (!trip || !fromMemberId || !toMemberId || asNumber(amount) <= 0) return;
-  if (!Array.isArray(trip.settlements)) trip.settlements = [];
-  trip.settlements.push({
-    id: uid('st'),
-    fromMemberId,
-    toMemberId,
-    amount: asNumber(amount),
-    settledAtISO: new Date().toISOString(),
-    notes: '',
-  });
-  renderTrips();
-  save();
+  if (!trip || trip.isArchived || !fromMemberId || !toMemberId || !(Number(amount)>0) || !Number.isFinite(Number(amount))) return;
+  const currency = tripCurrency(trip);
+  const digits = new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits;
+  if (Number(Number(amount).toFixed(digits)) !== Number(amount)) { toast('Check the decimal places for this currency.'); return; }
+  const rows = tripSettlements(trip);
+  const original = rows.find(row=>row.id===replacesId);
+  if (replacesId && (!original || original.voidedById)) return;
+  const prior = rows.findLast(row=>row.id!==replacesId && !row.voidedById && row.fromMemberId===fromMemberId &&
+    row.toMemberId===toMemberId && Number(row.amount)===Number(amount));
+  const recorded = JSON.stringify(rows);
+  const commit = confirmed => {
+    if (!confirmed) return;
+    if (findTrip(tripId)!==trip || trip.isArchived || recorded!==JSON.stringify(tripSettlements(trip))) {
+      toast('The trip changed. Review the transfer again.'); return;
+    }
+    const id = uid('st');
+    const row = {id,fromMemberId,toMemberId,amount:Number(amount),settledAtISO:new Date().toISOString(),notes:''};
+    if (prior) row.distinctFromId = prior.id;
+    if (original) { original.voidedById=id; row.replacesId=original.id; }
+    trip.settlements ||= [];
+    trip.settlements.push(row);
+    renderTrips();
+    save();
+  };
+  if (!prior) { commit(true); return; }
+  const who = tripMember(trip,fromMemberId).name + ' paid ' + tripMember(trip,toMemberId).name;
+  showConfirm(who + ' ' + fmtCurrencyFor(amount,currency) + ' on ' + shortDate(prior.settledAtISO) +
+    '. Is this a separate transfer?',commit,{okLabel:'Separate transfer'});
 }
 function removeTripSettlement(tripId, settlementId) {
   const trip = findTrip(tripId);
-  if (!trip) return;
-  trip.settlements = tripSettlements(trip).filter(s => s.id !== settlementId);
-  renderTrips();
-  save();
+  const row = trip?.settlements?.find(s=>s.id===settlementId);
+  if (!row || row.voidedById || trip.isArchived) return;
+  const snapshot = JSON.stringify(row);
+  showPrompt('Correct ' + fmtCurrencyFor(row.amount,tripCurrency(trip)) + '. The original will stay in history.', 'Replacement amount', value => {
+    if (findTrip(tripId)!==trip || snapshot!==JSON.stringify(row)) return;
+    if (!Number.isFinite(Number(value)) || Number(value)<=0) { toast('Enter a positive amount.'); return; }
+    recordTripSettlementWeb(tripId,row.fromMemberId,row.toMemberId,Number(value),row.id);
+  });
 }
 function addTripChecklistItem(tripId) {
   showPrompt('Add checklist item', 'Book hotel, buy tickets…', label => {
@@ -3204,10 +3238,10 @@ function removeItineraryEvent(tripId, eventId) {
 }
 function renderTripSplitChips(trip, expense) {
   const explicit = asList(expense.splitBetweenIds);
-  const allSelected = !explicit.length;
+  const allSelected = !explicit.length || (explicit.length === activeTripMembers(trip).length && activeTripMembers(trip).every(m=>explicit.includes(m.id)));
   return `<div class="mode-chip-row">
     <button class="mode-select-chip ${allSelected ? 'active' : ''}" data-click="setTripExpenseEveryone('${trip.id}','${expense.id}')">Everyone</button>
-    ${tripMembers(trip).map(member => {
+    ${tripMembers(trip).filter(m=>!m.retired || explicit.includes(m.id)).map(member => {
       const active = allSelected || explicit.includes(member.id);
       return `<button class="mode-select-chip ${active ? 'active' : ''}"
         data-click="toggleTripExpenseSplitter('${trip.id}','${expense.id}','${member.id}')">${esc(member.name || member.id)}</button>`;
@@ -3226,7 +3260,7 @@ function renderTripEditor(trip) {
         <div class="mode-row-sub">${member.linkedPersonId ? 'Household member' : 'Guest'} · balance ${fmtSignedCurrencyFor(tripMemberBalance(trip, member.id), currency)}</div>
       </div>
       <span class="mode-chip" style="border-color:${personColor(member.linkedPersonId)}66;color:${personColor(member.linkedPersonId)}">${esc(member.linkedPersonId || 'guest')}</span>
-      <button class="remove-line" aria-label="Remove member" data-click="removeTripMember('${trip.id}','${member.id}')">✕</button>
+      <button class="btn btn-ghost btn-xs" ${member.retired ? 'disabled' : ''} data-click="removeTripMember('${trip.id}','${member.id}')">${member.retired ? 'Retired' : 'Remove or retire'}</button>
     </div>
   `).join('') : `<div class="mode-empty-inline">Add members before logging expenses.</div>`;
 
@@ -3249,6 +3283,7 @@ function renderTripEditor(trip) {
     <div class="mode-field" style="margin-bottom:8px;">
       <textarea placeholder="Expense notes" data-input="updateTripExpenseField('${trip.id}','${expense.id}','notes',this.value)" data-change="save()">${esc(expense.notes || '')}</textarea>
     </div>
+    ${expense.editedByMemberId ? '<div class="mode-row-sub">Last edited by ' + esc(tripMember(trip,expense.editedByMemberId).name) + '</div>' : ''}
     ${renderTripExpenseAttachments(trip, expense)}`;
   }).join('') : `<div class="mode-empty-inline">Add expenses as you spend. Each expense can be split with everyone or selected members.</div>`;
 
@@ -3262,7 +3297,7 @@ function renderTripEditor(trip) {
         <div class="mode-row-sub">Suggested settlement</div>
       </div>
       <div class="mode-row-val">${fmtCurrencyFor(s.amount, currency)}</div>
-      <button class="btn btn-ghost btn-xs" data-click="recordTripSettlementWeb('${trip.id}','${s.fromMemberId}','${s.toMemberId}',${s.amount.toFixed(2)})">Mark Paid</button>
+      <button class="btn btn-ghost btn-xs" data-click="recordTripSettlementWeb('${trip.id}','${s.fromMemberId}','${s.toMemberId}',${Number(s.amount)})">Mark Paid</button>
     </div>`;
   }).join('') : `<div class="mode-empty-inline">No open settlements right now.</div>`;
 
@@ -3272,10 +3307,10 @@ function renderTripEditor(trip) {
     return `<div class="mode-person-row">
       <div>
         <div class="mode-row-name">${esc(from.name)} paid ${esc(to.name)}</div>
-        <div class="mode-row-sub">${esc(shortDate(s.settledAtISO))}</div>
+        <div class="mode-row-sub">${esc(shortDate(s.settledAtISO))}${s.voidedById ? ' · Voided · replaced by ' + esc(s.voidedById) : ''}${s.replacesId ? ' · Replaces ' + esc(s.replacesId) : ''}</div>
       </div>
       <div class="mode-row-val">${fmtCurrencyFor(s.amount, currency)}</div>
-      <button class="remove-line" aria-label="Remove settlement" data-click="removeTripSettlement('${trip.id}','${s.id}')">✕</button>
+      ${s.voidedById || trip.isArchived ? '' : `<button class="btn btn-ghost btn-xs" data-click="removeTripSettlement('${trip.id}','${s.id}')">Correct</button>`}
     </div>`;
   }).join('') : '';
 
@@ -3306,6 +3341,12 @@ function renderTripEditor(trip) {
     ${renderItineraryAttachments(trip, event)}
   `).join('') : `<div class="mode-empty-inline">No itinerary events.</div>`;
 
+  if (trip.isArchived) return `<div class="mode-body">
+    <div class="mode-row-sub">Read only. Reopen the trip to edit expenses or record a transfer.</div>
+    ${renderTripInviteSection(trip)}
+    ${tripExpenses(trip).map(e=>`<div class="mode-person-row"><span>${esc(e.name)}</span><span>${fmtCurrencyFor(e.amount,currency)}</span></div>`).join('')}
+    ${settlementRows}
+  </div>`;
   return `<div class="mode-body">
     <div class="mode-edit-section">
       <div class="mode-edit-grid trip">

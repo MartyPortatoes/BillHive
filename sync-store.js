@@ -166,6 +166,9 @@ class SyncStore {
       // Fail closed on corrupt persisted data before any overwrite, including unknown fields.
       const current = this.snapshotInside(userId);
       const reset = input.householdReset ? this.householdReset.prepare(userId,input,current) : null;
+      if (input.state.trips && !reset && !input.restore) {
+        require('./tripSharing').enforceOwnerTrips(current.state.trips, input.state.trips);
+      }
       for (const [key,value] of Object.entries(input.state)) this.setState.run(userId,key,JSON.stringify(value));
       for (const [key,value] of Object.entries(input.monthly)) this.setMonth.run(userId,key,JSON.stringify(value));
       for (const key of input.deleteStateKeys) this.deleteState.run(userId,key);

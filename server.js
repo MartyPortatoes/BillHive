@@ -660,6 +660,7 @@ function getTripFromState(ownerUserId, tripId) {
 }
 
 /// Strips a trip down to the fields safe for public sharing.
+const {enforceLedger, enforceOwnerTrips} = require('./tripSharing');
 function publicTripShape(trip) {
   return {
     id: trip.id,
@@ -670,10 +671,12 @@ function publicTripShape(trip) {
     endDateISO: trip.endDateISO || '',
     currency: trip.currency || '',
     members: (trip.members || []).map(m => ({
+      ...(m.retired ? {retired:true} : {}),
       id: m.id,
       name: m.name || '',
     })),
     expenses: (trip.expenses || []).map(e => ({
+      ...(e.editedByMemberId ? {editedByMemberId:e.editedByMemberId} : {}),
       id: e.id,
       name: e.name || '',
       amount: e.amount || 0,
@@ -696,6 +699,9 @@ function publicTripShape(trip) {
     isArchived: trip.isArchived || false,
     settlements: (trip.settlements || []).map(s => ({id:s.id, fromMemberId:s.fromMemberId,
       toMemberId:s.toMemberId, amount:s.amount, settledAtISO:s.settledAtISO || '', notes:s.notes || '',
+      ...(s.voidedById ? {voidedById:s.voidedById} : {}),
+      ...(s.replacesId ? {replacesId:s.replacesId} : {}),
+      ...(s.distinctFromId ? {distinctFromId:s.distinctFromId} : {}),
       ...(s.sourceActionId ? {sourceActionId:s.sourceActionId} : {})})),
     checklistItems: (trip.checklistItems || []).map(item => ({id:item.id,label:item.label || '',
       isDone:!!item.isDone,createdAtISO:item.createdAtISO || ''})),
@@ -878,6 +884,9 @@ app.put('/public/trip/invite/:token/trip', publicLimiter, (req, res) => {
       throw new SyncError(403,'TRIP_CREATOR_PROTECTED','The trip creator cannot be removed or replaced.');
     if (!merged.members.some(member => member.id === current.member_id))
       throw new SyncError(403,'TRIP_SELF_PROTECTED','Your invited participant cannot be removed. Use Leave Trip to leave.');
+    if (Decimal.canonical(publicTripShape(base).members) !== Decimal.canonical(publicTripShape(edited).members) ||
+        !!base.isArchived !== !!edited.isArchived)
+      throw new SyncError(403,'OWNER_ONLY_CHANGE','Only the owner can manage membership and archiving.');
     merged.creatorMemberId = creator;
     merged.members = merged.members.map(member => member.id === creator ? {...original.members.find(old => old.id === creator)} : member);
     tripDeletions.apply(current.owner_user_id,current.trip_id,original,merged);
@@ -892,6 +901,7 @@ app.put('/public/trip/invite/:token/trip', publicLimiter, (req, res) => {
     const finance = trip => Decimal.canonical([trip.currency, trip.members.map(member => member.id).sort(),
       trip.expenses.map(e => [e.id,e.amount,e.paidByAmounts,e.splitBetweenIds]).sort((a,b) => a[0].localeCompare(b[0])), trip.settlements]);
     if (finance(original) !== finance(updated)) updated.paymentRequestDates = {};
+    enforceLedger(original, updated, current.member_id);
     validateTrip(updated, current.trip_id);
     context.trips.trips[context.trips.trips.findIndex(trip => trip.id === current.trip_id)] = updated;
     Data.state({trips:context.trips});
@@ -918,7 +928,10 @@ function guestTripWrite(req, res, update) {
     if (!trip) throw new SyncError(404, 'TRIP_NOT_FOUND', 'Trip not found');
     if (trip.isArchived) throw new SyncError(409, 'TRIP_ARCHIVED', 'This trip is archived');
     if (!(trip.members || []).some(member => member.id === current.member_id)) throw new SyncError(410, 'MEMBER_REMOVED', 'This trip member was removed');
+    const previous = Decimal.parse(JSON.stringify(trip));
     update(trip);
+    enforceLedger(previous,trip,current.member_id);
+    try { validateTrip(trip,current.trip_id); } catch { throw new SyncError(400,'INVALID_TRIP','Review the trip details.'); }
     Data.state({trips:tripsState});
     stmts.setState.run(current.owner_user_id, 'trips', JSON.stringify(tripsState));
   }, invite.owner_user_id);
@@ -1058,13 +1071,17 @@ app.put('/api/state', (req, res) => {
   try { Data.state(body); } catch (error) { return res.status(400).json({ error: error.message }); }
 
   legacyWrite(req, res, () => {
+    if (body.trips) enforceOwnerTrips(getStateJSON(req.userId,'trips',{}),body.trips);
     for (const [key, val] of Object.entries(body)) stmts.setState.run(req.userId, key, JSON.stringify(val));
   });
 });
 
 app.patch('/api/state/:key', (req, res) => {
   try { Data.state({ [req.params.key]: req.body }); } catch (error) { return res.status(400).json({ error: error.message }); }
-  legacyWrite(req, res, () => { stmts.setState.run(req.userId, req.params.key, JSON.stringify(req.body)); });
+  legacyWrite(req, res, () => {
+    if (req.params.key === 'trips') enforceOwnerTrips(getStateJSON(req.userId,'trips',{}),req.body);
+    stmts.setState.run(req.userId, req.params.key, JSON.stringify(req.body));
+  });
 });
 
 // ── Monthly data API ──────────────────────────────────────────────────────────

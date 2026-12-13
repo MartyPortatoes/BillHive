@@ -112,12 +112,12 @@ test('guest commits preserve host-only fields, return only public trip data and 
   const settled = await fixture.send(guestBody(saved.snapshot,{kind:'recordSettlement',settlement:{id:'payment',fromMemberId:'guest',toMemberId:'host',amount:12}}));
   assert.equal(settled.status,200);
   const next = (await settled.json()).snapshot;
-  const deleted = await fixture.send(guestBody(next,{kind:'deleteExpense',expenseId:'expense'}));assert.equal(deleted.status,200);
-  const final = (await deleted.json()).snapshot;assert.equal(final.trip.expenses.length,0);assert.equal(final.trip.settlements.length,1);
+  const deleted = await fixture.send(guestBody(next,{kind:'deleteExpense',expenseId:'expense'}));assert.equal(deleted.status,403);
+  const final = await fixture.read();assert.equal(final.trip.expenses.length,1);assert.equal(final.trip.settlements.length,1);
   assert.equal(final.trip.activity,undefined);
   assert.deepEqual((await snapshot(fixture.headers)).data.state.trips.trips[0].activity.map(event=>event.kind),
-    ['expenseDeleted','settlementRecorded','expenseUpdated']);
-  assert.equal((await snapshot(fixture.headers)).data.state.trips.trips[0].activity[1].detail,'Guest → Host · USD 12.00');
+    ['settlementRecorded','expenseUpdated']);
+  assert.equal((await snapshot(fixture.headers)).data.state.trips.trips[0].activity[0].detail,'Guest → Host · USD 12.00');
 });
 
 test('guest lost-response replay survives intervening edits and database reopen without repeating a mutation',async()=>{
@@ -147,7 +147,7 @@ test('guest lost-response replay survives intervening edits and database reopen 
 });
 
 test('revocation can acknowledge a prior guest request without revealing current trip data or permitting new writes',async()=>{
-  const fixture = await guestFixture();const body = guestBody(await fixture.read(),{kind:'deleteExpense',expenseId:'expense'});
+  const fixture = await guestFixture();const body = guestBody(await fixture.read(),{kind:'upsertExpense',expense:guestExpense});
   const saved = await (await fixture.send(body)).json();
   assert.equal((await request('/api/trips/guest-trip/invite/guest',{method:'DELETE',headers:fixture.headers})).status,200);
   assert.equal((await request(fixture.prefix+'/sync/snapshot',{headers:{}})).status,410);
@@ -170,12 +170,21 @@ test('guest identity, token receipts, archive and membership authorization canno
   await request(otherPrefix+'/join',{method:'POST',headers:{}});
   assert.equal((await fixture.send(body)).status,200);
   const otherSnapshot = await (await request(otherPrefix+'/sync/snapshot',{headers:{}})).json();
-  const independent = await request(otherPrefix+'/sync/commit',{method:'POST',headers:{},body:guestBody(otherSnapshot,{kind:'deleteExpense',expenseId:'expense'},body.mutationId)});
+  const independent = await request(otherPrefix+'/sync/commit',{method:'POST',headers:{},body:guestBody(otherSnapshot,{kind:'upsertExpense',expense:{...guestExpense,notes:'corrected'}},body.mutationId)});
   assert.equal(independent.status,200);assert.equal((await independent.json()).replayed,false);
   let owner = await snapshot(fixture.headers);owner.data.state.trips.trips[0].isArchived = true;
   await commit(commitBody(owner.data,{state:{trips:owner.data.state.trips}}),fixture.headers);
   const archived = await fixture.send(guestBody(await fixture.read(),{kind:'upsertExpense',expense:guestExpense}));
   assert.equal(archived.status,409);assert.equal((await archived.json()).code,'TRIP_ARCHIVED');
+  owner = await snapshot(fixture.headers);
+  owner.data.state.trips.trips[0].isArchived=false;
+  assert.equal((await commit(commitBody(owner.data,{state:{trips:owner.data.state.trips}}),fixture.headers)).status,200);
+  owner = await snapshot(fixture.headers);
+  owner.data.state.trips.trips[0].members = [{id:'host',name:'Host'}];
+  assert.equal((await commit(commitBody(owner.data,{state:{trips:owner.data.state.trips}}),fixture.headers)).status,409);
+  owner.data.state.trips.trips[0].expenses=[];
+  owner.data.state.trips.trips[0].members.push({id:'guest',name:'Guest'});
+  await commit(commitBody(owner.data,{state:{trips:owner.data.state.trips}}),fixture.headers);
   owner = await snapshot(fixture.headers);owner.data.state.trips.trips[0].members = [{id:'host',name:'Host'}];
   await commit(commitBody(owner.data,{state:{trips:owner.data.state.trips}}),fixture.headers);
   assert.equal((await request(fixture.prefix+'/sync/snapshot',{headers:{}})).status,410);
@@ -232,7 +241,7 @@ test('guest activity retains recent history, ignores no-op commands and cannot a
     assert.equal(recorded.length,100);assert.equal(recorded[0].actorName,'Guest');
     assert.deepEqual(recorded[1].futureMetadata,{keep:0});
     send({kind:'upsertExpense',expense:guestExpense});
-    send({kind:'deleteExpense',expenseId:'already-missing'});
+    assert.throws(()=>send({kind:'deleteExpense',expenseId:'already-missing'}), e=>e.code==='OWNER_ONLY_CHANGE');
     assert.deepEqual((await snapshot(fixture.headers)).data.state.trips.trips[0].activity,recorded);
     const forged=guestBody(store.snapshot(fixture.invite.token),{kind:'upsertExpense',expense:guestExpense});
     forged.actorName='Owner';
@@ -303,7 +312,7 @@ test('every legacy JSON mutation requires a precondition in strict mode and adva
 
 test('guest expense/delete/settlement writes share the owner revision and stale owner saves cannot erase them',async()=>{
   const base=await snapshot();
-  const trip={id:'trip',name:'Weekend',members:[{id:'member',name:'Guest'}],expenses:[],settlements:[]};
+  const trip={id:'trip',name:'Weekend',members:[{id:'member',name:'Guest'},{id:'host',name:'Host'}],expenses:[],settlements:[]};
   assert.equal((await commit(commitBody(base.data,{state:{trips:{trips:[trip]}}}))).status,200);
   const invite=await (await request('/api/trips/trip/invite',{method:'POST',body:{memberId:'member'}})).json();
   assert.equal((await request(`/public/trip/invite/${invite.token}/join`,{method:'POST',headers:{}})).status,200);
@@ -314,10 +323,10 @@ test('guest expense/delete/settlement writes share the owner revision and stale 
   assert.equal((await request(prefix+'/expense',{method:'POST',headers:{},body:expense})).status,428);
   assert.equal((await request(prefix+'/expense',{method:'POST',headers:{'if-match':before.etag},body:expense})).status,200);
   assert.equal((await commit(commitBody(before.data,{state:{trips:{trips:[trip]}}}))).status,409);
-  const settlement={id:'settlement',fromMemberId:'member',toMemberId:'member',amount:1};
+  const settlement={id:'settlement',fromMemberId:'member',toMemberId:'host',amount:1};
   before=await snapshot();assert.equal((await request(prefix+'/settlement',{method:'POST',headers:{'if-match':before.etag},body:settlement})).status,200);
-  before=await snapshot();assert.equal((await request(prefix+'/expense/expense',{method:'DELETE',headers:{'if-match':before.etag}})).status,200);
-  const final=(await snapshot()).data.state.trips.trips[0];assert.equal(final.expenses.length,0);assert.equal(final.settlements.length,1);
+  before=await snapshot();assert.equal((await request(prefix+'/expense/expense',{method:'DELETE',headers:{'if-match':before.etag}})).status,403);
+  const final=(await snapshot()).data.state.trips.trips[0];assert.equal(final.expenses.length,1);assert.equal(final.settlements.length,1);
 });
 
 test('persisted corrupt snapshots are never replaced by a commit',async()=>{

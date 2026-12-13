@@ -110,4 +110,99 @@ class TripDeletionHistory {
   }
 }
 
-module.exports = {mergeChanges, validateTrip, TripDeletionHistory, creatorMemberId};
+// Check the whole proposal before it can reach a persistence boundary. The
+// caller holds the household transaction and supplies the authenticated actor.
+function enforceLedger(previous, next, guest, confirmations = []) {
+  const reject = (code, message, status = 403) => {
+    const {SyncError} = require('./sync-store');
+    throw new SyncError(status, code, message);
+  };
+  const rows = (trip, key) => trip?.[key] || [];
+  const byId = (trip, key) => new Map(rows(trip, key).map(row => [row.id, row]));
+  const oldMembers = byId(previous, 'members'), members = byId(next, 'members');
+  const oldExpenses = byId(previous, 'expenses'), expenses = byId(next, 'expenses');
+  const oldPayments = byId(previous, 'settlements'), payments = byId(next, 'settlements');
+  const active = roster => [...roster.values()].filter(m => m.retired !== true).map(m => m.id);
+  const oldActive = active(oldMembers), newActive = active(members);
+  const split = (e, fallback) => e.splitBetweenIds?.length ? e.splitBetweenIds : fallback;
+  const roster = t => rows(t,'members').map(m => [m.id,m.name,m.retired === true]);
+  const changedRoster = previous && !equal(roster(previous),roster(next));
+  const actor = guest || creatorMemberId(next);
+  const retired = members.get(guest)?.retired === true;
+  if (previous?.isArchived) {
+    const content = ({isArchived,activity,...rest}) => rest;
+    if (!equal(content(previous),content(next))) reject('TRIP_ARCHIVED','Reopen this trip before editing.',409);
+  }
+  if (guest && previous.isArchived) reject('TRIP_ARCHIVED','Reopen this trip before editing.',409);
+  if (guest && (changedRoster || !!previous.isArchived !== !!next.isArchived ||
+      creatorMemberId(previous) !== creatorMemberId(next)))
+    reject('OWNER_ONLY_CHANGE','Only the owner can change the roster or archive status.');
+  for (const [id] of oldMembers) {
+    if (!members.has(id) && ([...oldExpenses.values()].some(e => split(e,oldActive).includes(id) ||
+        Object.hasOwn(e.paidByAmounts || {}, id)) ||
+        [...oldPayments.values()].some(s => [s.fromMemberId,s.toMemberId].includes(id))))
+      reject('MEMBER_HISTORY','Retire this member to preserve the ledger.',409);
+  }
+  if (guest && [...oldExpenses.keys()].some(id => !expenses.has(id)))
+    reject('OWNER_ONLY_CHANGE','Only the owner can delete an expense.');
+  if (retired && ['name','currency','icon','notes','startDateISO','endDateISO','itinerary','checklistItems'].some(key =>
+      !equal(previous[key] ?? (['itinerary','checklistItems'].includes(key) ? [] : ''),next[key] ?? (['itinerary','checklistItems'].includes(key) ? [] : ''))))
+    reject('MEMBER_RETIRED','Retired participants can only settle balances.');
+  const comparable = ({editedByMemberId, ...rest}) => rest;
+  for (const [id,e] of expenses) {
+    const before = oldExpenses.get(id);
+    if (!e.splitBetweenIds?.length) {
+      const ids = before ? split(before, oldActive) : newActive;
+      if (ids.length && (previous || e.splitBetweenIds) && (!before || changedRoster || before.splitBetweenIds?.length)) e.splitBetweenIds = [...ids];
+    }
+    const ids = split(e,newActive);
+    if (ids.some(m => !members.has(m)) || Object.keys(e.paidByAmounts || {}).some(m => !members.has(m)))
+      reject('INVALID_GUEST_EXPENSE','Choose existing participants.',400);
+    if (before && changedRoster && (!equal(split(before,oldActive),ids) || !equal(before.paidByAmounts,e.paidByAmounts)))
+      reject('MEMBER_HISTORY','Save the roster before explicitly correcting a split.',409);
+    for (const m of members.values()) if (m.retired === true &&
+        ((ids.includes(m.id) && !(before && split(before,oldActive).includes(m.id))) ||
+        (Object.hasOwn(e.paidByAmounts || {}, m.id) && !Object.hasOwn(before?.paidByAmounts || {}, m.id))))
+      reject('MEMBER_RETIRED','Choose active participants for new expenses.',409);
+    const changed = !before || !equal(comparable(before),comparable(e));
+    if (before && changedRoster && !equal(before.amount,e.amount))
+      reject('MEMBER_HISTORY','Keep existing expense amounts when changing the roster.',409);
+    if (changed && retired) reject('MEMBER_RETIRED','Retired participants can only settle balances.');
+    if (changed && (guest || before) && actor && !changedRoster) e.editedByMemberId = actor;
+    else if (before?.editedByMemberId) e.editedByMemberId = before.editedByMemberId;
+    else if (guest) delete e.editedByMemberId;
+  }
+  for (const [id,old] of oldPayments) {
+    const row = payments.get(id);
+    if (row && equal(old,row)) continue;
+    const replacement = payments.get(row?.voidedById);
+    const unchanged = row && equal({...old,voidedById:row.voidedById},row);
+    if (guest || !unchanged || old.voidedById || !replacement || oldPayments.has(replacement.id) || replacement.replacesId !== id)
+      reject('SETTLEMENT_HISTORY','Only the owner can replace a settlement. Keep the original in history.',409);
+  }
+  const accepted = [...oldPayments.keys()].map(id => payments.get(id)).filter(s => !s.voidedById);
+  for (const [id,s] of payments) {
+    if (oldPayments.has(id)) continue;
+    if (guest && ![s.fromMemberId,s.toMemberId].includes(guest))
+      reject('SETTLEMENT_PARTY_REQUIRED','Only a party can record this transfer.');
+    if (!members.has(s.fromMemberId) || !members.has(s.toMemberId) || s.fromMemberId === s.toMemberId ||
+        !Decimal.amount(s.amount) || Decimal.compare(s.amount,0)<=0)
+      reject('INVALID_SETTLEMENT','Check the amount and participants.',400);
+    if (s.voidedById || s.replacesId && (guest || !oldPayments.has(s.replacesId) || payments.get(s.replacesId)?.voidedById !== id))
+      reject('SETTLEMENT_HISTORY','Link the original settlement and replacement in one save.',409);
+    if (s.sourceActionId && [...payments.values()].some(other => other.id !== id && other.sourceActionId === s.sourceActionId))
+      reject('SETTLEMENT_ID_REUSED','This transfer was already recorded.',409);
+    const duplicate = accepted.findLast(row => row.fromMemberId === s.fromMemberId &&
+      row.toMemberId === s.toMemberId && Decimal.compare(row.amount,s.amount) === 0);
+    if (duplicate && s.distinctFromId !== duplicate.id && !confirmations.includes(id))
+      reject('SETTLEMENT_REVIEW_REQUIRED','Review the earlier settlement before counting another transfer.',409);
+    accepted.push(s);
+  }
+}
+
+function enforceOwnerTrips(before, after) {
+  const existing = new Map((before?.trips || []).map(t => [t.id,t]));
+  for (const trip of after?.trips || []) enforceLedger(existing.get(trip.id),trip);
+}
+
+module.exports = {enforceLedger, enforceOwnerTrips, mergeChanges, validateTrip, TripDeletionHistory, creatorMemberId};

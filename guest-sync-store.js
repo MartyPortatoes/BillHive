@@ -4,14 +4,14 @@ const crypto = require('node:crypto');
 const Data = require('./public/data-contract');
 const Decimal = require('./decimal-json');
 const {SyncError, verifyReceipt} = require('./sync-store');
-const {validateTrip, TripDeletionHistory} = require('./tripSharing');
+const {validateTrip, TripDeletionHistory,enforceLedger} = require('./tripSharing');
 const record = Decimal.record;
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) && !['__proto__','constructor','prototype'].includes(value);
 const fail = (status, code, message) => { throw new SyncError(status, code, message); };
 const expenseFields = new Set(['id','name','amount','paidByAmounts','splitBetweenIds','dateISO','category',
   'customCategoryName','customCategoryIconName','sourceAmount','sourceCurrency','exchangeRate',
-  'exchangeRateTargetCurrency','exchangeRateIsLocked','exchangeRateDateISO','exchangeRateSource','notes']);
-const settlementFields = new Set(['id','fromMemberId','toMemberId','amount','settledAtISO','notes','sourceActionId']);
+  'exchangeRateTargetCurrency','exchangeRateIsLocked','exchangeRateDateISO','exchangeRateSource','notes','editedByMemberId']);
+const settlementFields = new Set(['id','fromMemberId','toMemberId','amount','settledAtISO','notes','sourceActionId','distinctFromId']);
 const conversionFields = ['sourceAmount','sourceCurrency','exchangeRate','exchangeRateTargetCurrency','exchangeRateIsLocked','exchangeRateDateISO','exchangeRateSource'];
 const canonical = Decimal.canonical;
 function fields(value, allowed) { return record(value) && Object.keys(value).every(key => allowed.has(key)); }
@@ -250,7 +250,7 @@ class GuestTripSync {
       exactUnits(settlement.amount,proposed.currency);
       if (settlement.sourceActionId && proposed.settlements.some(row=>row.id!==settlement.id && row.sourceActionId===settlement.sourceActionId))
         fail(409,'SETTLEMENT_ID_REUSED','This transfer action already has a settlement.');
-      const duplicate=proposed.settlements.some(row=>row.id!==settlement.id && row.fromMemberId===settlement.fromMemberId && row.toMemberId===settlement.toMemberId && canonical(row.amount)===canonical(settlement.amount));
+      const duplicate=proposed.settlements.some(row=>row.id!==settlement.id && !row.voidedById && row.fromMemberId===settlement.fromMemberId && row.toMemberId===settlement.toMemberId && canonical(row.amount)===canonical(settlement.amount));
       if (duplicate && !operation.confirmedSettlementIds.includes(settlement.id)) fail(409,'SETTLEMENT_REVIEW_REQUIRED','Confirm that this is a distinct transfer.');
       const change=this.apply(original,{kind:'recordSettlement',settlement});
       recordGuestActivity(original,change,invite,mutationId+':settlement:'+settlement.id);
@@ -332,11 +332,14 @@ class GuestTripSync {
       if (!decimalClient && (Decimal.legacyReceiptRisk(input) || Decimal.legacyReceiptRisk(before)))
         fail(428, 'DECIMAL_CLIENT_REQUIRED', 'Use a client with exact decimal support to edit this expense. Your server data has been kept.');
       if (context.trip.isArchived) fail(409, 'TRIP_ARCHIVED', 'This trip is archived.');
+      const previous = Decimal.parse(JSON.stringify(context.trip));
+      if (input.operation.kind === 'deleteExpense') fail(403,'OWNER_ONLY_CHANGE','Only the owner can delete expenses.');
       if (input.operation.kind === 'updateTrip') this.applyDocument(context,input.operation,invite,input.mutationId);
       else {
         const change = this.apply(context.trip, input.operation);
         recordGuestActivity(context.trip, change, invite, input.mutationId);
       }
+      enforceLedger(previous, context.trip, invite.member_id, input.operation.confirmedSettlementIds || []);
       Data.state({trips:context.trips});
       this.sync.setState.run(invite.owner_user_id, 'trips', JSON.stringify(context.trips));
       this.sync.validateReferences(invite.owner_user_id);

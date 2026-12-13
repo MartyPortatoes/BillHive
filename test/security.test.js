@@ -234,13 +234,12 @@ test('joined trip participants edit full details without overwriting other parti
   const otherJoined = await (await request('/public/trip/invite/'+other.token+'/join',{method:'POST'})).json();
   assert.equal(otherJoined.trip.name,'Zion National Park');
   assert.equal(otherJoined.trip.expenses.length,3);
-  // Explicit participant deletions remove records without resurrecting stale owner data.
+  // A guest cannot remove financial history, even in a proposal with permitted edits.
   const removal = structuredClone(reread);
   removal.expenses=removal.expenses.filter(e=>e.id!=='dinner'); removal.settlements=[]; removal.itinerary=[];
-  assert.equal((await request(path+'/trip',{method:'PUT',body:{base:reread,trip:removal}})).status,200);
+  assert.equal((await request(path+'/trip',{method:'PUT',body:{base:reread,trip:removal}})).status,403);
   const removed = (await (await request(path+'/trip')).json()).trip;
-  assert.ok(!removed.expenses.some(e=>e.id==='dinner'));
-  assert.deepEqual(removed.settlements,[]); assert.deepEqual(removed.itinerary,[]);
+  assert.deepEqual(removed,reread);
   // The invite cannot target another trip, accept malformed data, or survive revocation.
   assert.equal((await request(path+'/trip',{method:'PUT',body:{base,trip:{...edited,id:'private-trip'}}})).status,400);
   assert.equal((await request(path+'/trip',{method:'PUT',body:{base,trip:{...edited,expenses:null}}})).status,400);
