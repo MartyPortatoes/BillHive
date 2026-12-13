@@ -158,7 +158,9 @@ function enforceLedger(previous, next, guest, confirmations = []) {
     const ids = split(e,newActive);
     if (ids.some(m => !members.has(m)) || Object.keys(e.paidByAmounts || {}).some(m => !members.has(m)))
       reject('INVALID_GUEST_EXPENSE','Choose existing participants.',400);
-    if (before && changedRoster && (!equal(split(before,oldActive),ids) || !equal(before.paidByAmounts,e.paidByAmounts)))
+    // A native client may pin a legacy split in ID order instead of roster order.
+    if (before && changedRoster && (!equal([...split(before,oldActive)].sort(),[...ids].sort()) ||
+        !equal(before.paidByAmounts,e.paidByAmounts)))
       reject('MEMBER_HISTORY','Save the roster before explicitly correcting a split.',409);
     for (const m of members.values()) if (m.retired === true &&
         ((ids.includes(m.id) && !(before && split(before,oldActive).includes(m.id))) ||

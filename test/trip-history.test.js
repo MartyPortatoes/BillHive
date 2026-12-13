@@ -111,3 +111,16 @@ test('web review cancels cleanly, counts only replacements and keeps one-cent ba
   assert.equal(scope.tripMemberShare(trip,'b'),3.33);
   assert.equal(scope.tripMemberShare(trip,'c'),3.33);
 });
+
+test('pinning a legacy split in native ID order preserves the participants and editor',()=>{
+  const {enforceLedger}=require('../tripSharing');
+  const original={members:[{id:'host',name:'Alice'},{id:'guest',name:'Bob'}],expenses:[
+    {id:'stay',amount:120,paidByAmounts:{host:120},splitBetweenIds:[],editedByMemberId:'guest'}]};
+  const next=structuredClone(original);
+  next.members.push({id:'new',name:'Carol'});
+  next.expenses[0].splitBetweenIds=['guest','host'];
+  enforceLedger(original,next);
+  assert.equal(next.expenses[0].editedByMemberId,'guest');
+  next.expenses[0].splitBetweenIds=['host','new'];
+  assert.throws(()=>enforceLedger(original,next),{code:'MEMBER_HISTORY'});
+});
