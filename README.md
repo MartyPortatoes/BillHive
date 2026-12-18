@@ -112,7 +112,7 @@ volumes:
 
 ## Reverse Proxy Setup
 
-Point your proxy at port `8080`. BillHive reads the following headers for user identity (first match wins):
+**Before upgrading a proxy installation**, explicitly set `TRUSTED_AUTH_HEADERS` to the identity header your proxy supplies, for example `remote-user` for Authelia. Set `AUTH_ADMIN_USERS` to your administrator usernames. Block direct connections to port 8080 before enabling header trust. With no configured identity header, requests carrying the following headers are rejected to prevent an accidental switch to the shared local account.
 
 | Header | Set by |
 |---|---|
@@ -121,7 +121,7 @@ Point your proxy at port `8080`. BillHive reads the following headers for user i
 | `X-Forwarded-User` | Generic proxies |
 | `X-Remote-User` | Generic proxies |
 
-Without a proxy, all data is stored under user ID `local` (single-user mode). This compatibility mode is unauthenticated until you enable required device keys. Keep the container on a trusted private network. Restrict ingress to your authentication proxy and have it strip and overwrite identity headers; Express `TRUST_PROXY` alone does not authenticate those headers. Set `TRUSTED_AUTH_HEADERS=""` to disable header identity entirely.
+Without a proxy, all data is stored under user ID `local` (single-user mode). This compatibility mode is unauthenticated until you enable required device keys. Keep the container on a trusted private network. Restrict ingress to your authentication proxy and have it strip and overwrite identity headers; Express `TRUST_PROXY` alone does not authenticate those headers. Header identity is disabled by default.
 
 You can override the trusted header list with the `TRUSTED_AUTH_HEADERS` env var if your proxy uses a different name, or to lock things down.
 
@@ -193,7 +193,7 @@ required for ordinary SelfHive operation.
 | `PORT` | `8080` | Port the server listens on |
 | `DB_PATH` | `/data/billhive.db` | SQLite database path |
 | `TRUST_PROXY` | `1` | Express trust-proxy hop count. Set `0` to disable, higher for chained proxies |
-| `TRUSTED_AUTH_HEADERS` | `remote-user,x-authentik-username,x-forwarded-user,x-remote-user` | Comma-separated headers honored for proxy-auth identity |
+| `TRUSTED_AUTH_HEADERS` | empty | Comma-separated headers honored for proxy-auth identity |
 
 ---
 
@@ -265,7 +265,7 @@ In the BillHive web app, go to **Settings → Connected Devices**:
 
 To revoke: open **Connected Devices**, click **Revoke** next to the device. The key stops working immediately.
 
-The browser that enables required keys receives an administrator setup session. Other browsers must use the authentication proxy or enter a saved device key over HTTPS (loopback development is allowed). Device-key sessions cannot change the server-wide authentication requirement. Proxy cookies require a current trusted proxy identity; logging out at the proxy removes that access. The key-entry form clears the key immediately and never stores it in localStorage. Pre-upgrade cookies are intentionally invalidated.
+The browser that enables required keys receives an administrator setup session. Other browsers must use the authentication proxy or enter a saved device key over HTTPS (loopback development is allowed). Device keys and their browser sessions cannot create or revoke keys or change the server-wide authentication requirement. Keep the setup browser available for device management. Its grant lasts up to 30 days and is replaced when the policy is saved. If it expires, use a trusted proxy with the same account identity to manage keys. For a standalone installation, configure a trusted proxy for the `local` account before losing access. Proxy cookies require a current trusted proxy identity; logging out at the proxy removes that access. The key-entry form clears the key immediately and never stores it in localStorage. Upgrading invalidates older administrator setup cookies. Verify access to a saved device key and a trusted administrator login before upgrading.
 
 ---
 

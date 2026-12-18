@@ -262,9 +262,11 @@ const SERVER_SECRET = getServerSecret();
 function getRequireDeviceKeys() {
   return stmts.getSetting.get('require_device_keys')?.value === 'true';
 }
-function setRequireDeviceKeys(v) {
+// Only the browser that enables required access receives the new setup grant.
+const setRequireDeviceKeys = db.transaction(v => {
   stmts.setSetting.run('require_device_keys', v ? 'true' : 'false');
-}
+  stmts.setSetting.run('setup_grant', crypto.randomUUID());
+});
 
 // ── Cookie helpers (HMAC-signed, stateless) ───────────────────────────────────
 // bh_session cookie format: <base64url(payload)>.<hex(hmac)>
@@ -294,6 +296,8 @@ function verifyCookie(token) {
     if (!Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return null;
     if (payload.source === 'key' && !db.prepare('SELECT id FROM api_keys WHERE id = ? AND user_id = ?').get(payload.keyId, payload.uid)) return null;
     if (getRequireDeviceKeys() && payload.source === 'local') return null;
+    if (payload.source === 'setup' && (!payload.grant || !getRequireDeviceKeys() ||
+        payload.grant !== stmts.getSetting.get('setup_grant')?.value)) return null;
     return payload;
   } catch { return null; }
 }
@@ -312,7 +316,8 @@ function parseCookie(header, name) {
 const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 function setSessionCookie(req, res, userId, source = req.authMethod === 'fallback' ? 'local' : req.authMethod, keyId = req.apiKeyId) {
   const now = Math.floor(Date.now() / 1000);
-  const token = signCookie({ v: 2, uid: userId, source, keyId, iat: now, exp: now + COOKIE_MAX_AGE_SECONDS });
+  const grant = source === 'setup' ? stmts.getSetting.get('setup_grant')?.value : undefined;
+  const token = signCookie({ v: 2, uid: userId, source, grant, keyId, iat: now, exp: now + COOKIE_MAX_AGE_SECONDS });
   const secure = req.secure;
   res.setHeader('Set-Cookie',
     `bh_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE_SECONDS}` +
@@ -415,20 +420,12 @@ app.use('/api/play/verify', express.json({limit:'32kb'}));
 app.use(express.json({ limit: '2mb', reviver:Decimal.revive }));
 
 // ── Auth resolution ──────────────────────────────────────────────────────────
-// Three trusted identity signals, in order of preference:
-//   1. Authorization: Bearer <key>  — iOS device key (per-key user mapping)
-//   2. bh_session cookie            — issued by the SPA on load (browser users)
-//   3. Reverse-proxy header         — Authelia / Authentik / forward-auth
-// Falls back to "local" so single-user setups keep working with no auth at all.
-//
-// Security boundary: proxy headers are TRUSTED. The proxy MUST strip them from
-// incoming client requests before forwarding. If you expose this container
-// directly without a proxy, anyone can spoof Remote-User and impersonate any
-// user. Set TRUSTED_AUTH_HEADERS to restrict which header(s) are honored —
-// e.g. TRUSTED_AUTH_HEADERS=remote-user for Authelia-only.
-const TRUSTED_AUTH_HEADERS = (process.env.TRUSTED_AUTH_HEADERS ??
-  'remote-user,x-authentik-username,x-forwarded-user,x-remote-user'
-).toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+// A proxy must strip incoming identity headers and set the configured value.
+// Reject legacy or malformed identities instead of merging users into "local".
+const TRUSTED_AUTH_HEADERS = (process.env.TRUSTED_AUTH_HEADERS || '')
+  .toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+const IDENTITY_HEADERS = new Set([...TRUSTED_AUTH_HEADERS, 'remote-user',
+  'x-authentik-username', 'x-forwarded-user', 'x-remote-user']);
 
 function pickAuthHeader(headers) {
   for (const name of TRUSTED_AUTH_HEADERS) {
@@ -476,7 +473,13 @@ function resolveAuth(req, res, next) {
   const currentProxyUser = pickAuthHeader(req.headers);
   if (currentProxyUser) { req.userId = currentProxyUser; req.authMethod = 'proxy'; return next(); }
 
-  // 2. Session cookie — for browser sessions
+  for (const name of IDENTITY_HEADERS) {
+    if (Object.hasOwn(req.headers, name)) {
+      return res.status(401).json({ error: 'Unconfigured or invalid proxy identity' });
+    }
+  }
+
+  // Session cookie for browser sessions
   const cookieToken = parseCookie(req.headers.cookie, 'bh_session');
   if (cookieToken) {
     const payload = verifyCookie(cookieToken);
@@ -489,15 +492,6 @@ function resolveAuth(req, res, next) {
     // Invalid/expired cookie — fall through, let other signals try.
   }
 
-  // 3. Reverse-proxy header
-  const proxyUser = pickAuthHeader(req.headers);
-  if (proxyUser) {
-    req.userId = proxyUser;
-    req.authMethod = 'proxy';
-    return next();
-  }
-
-  // 4. No auth identified
   req.userId = 'local';
   req.authMethod = 'fallback';
   next();
@@ -533,8 +527,6 @@ app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const site = req.get('Sec-Fetch-Site');
   if (site && !['same-origin', 'none'].includes(site)) return res.status(403).json({ error: 'Cross-origin request rejected' });
-  const expectedUser = req.get('X-BillHive-User');
-  if (expectedUser && expectedUser !== req.userId) return res.status(409).json({ error: 'The signed-in account changed. Reload before saving.' });
   const origin = req.get('Origin');
   if (origin && origin !== `${req.protocol}://${req.get('host')}`) return res.status(403).json({ error: 'Cross-origin request rejected' });
   next();
@@ -1027,7 +1019,13 @@ app.get('/share/:token', publicLimiter, (req, res) => {
 // Public merchant verification uses a purchase bearer, never household keys/roles.
 mountPlayVerification(app, playVerifier, rateLimit({windowMs:60000,max:30,standardHeaders:'draft-7',legacyHeaders:false,
   message:{code:'PLAY_CHECK_UNAVAILABLE'}}));
-app.use('/api', requireAuth);
+// Check all private reads and writes after authentication. The expected
+// account detects a switched browser session and never establishes identity.
+app.use('/api', requireAuth, (req, res, next) => {
+  const expectedUser = req.get('X-BillHive-User');
+  if (expectedUser !== undefined && expectedUser !== req.userId) return res.status(409).json({ error: 'The signed-in account changed. Reload before continuing.' });
+  next();
+});
 
 // ── State API ─────────────────────────────────────────────────────────────────
 // GET  /api/state       — returns all key/value pairs for the current user
@@ -1460,7 +1458,16 @@ app.get('/api/keys', (req, res) => {
   })));
 });
 
-app.post('/api/keys', (req, res) => {
+// A device credential must not survive revocation by minting another key
+// or revoke the owner's other devices.
+function requireKeyManager(req, res, next) {
+  if (req.authMethod === 'bearer' || req.sessionPayload?.source === 'key') {
+    return res.status(403).json({ error: 'Use the setup browser or authentication proxy to manage devices' });
+  }
+  next();
+}
+
+app.post('/api/keys', requireKeyManager, (req, res) => {
   const rawName = (req.body && typeof req.body.name === 'string') ? req.body.name.trim() : '';
   const name = rawName.slice(0, 64) || 'Unnamed device';
   const key = generateApiKey();
@@ -1482,7 +1489,7 @@ app.post('/api/keys', (req, res) => {
   broadcastChange(req.userId);
 });
 
-app.delete('/api/keys/:id', (req, res) => {
+app.delete('/api/keys/:id', requireKeyManager, (req, res) => {
   const result = stmts.deleteApiKey.run(req.params.id, req.userId);
   if (result.changes === 0) return res.status(404).json({ error: 'Key not found' });
   res.json({ ok: true });
@@ -1506,7 +1513,7 @@ app.put('/api/auth/settings', (req, res) => {
   if (!AUTH_ADMIN_USERS.has(req.userId) || req.authMethod === 'bearer' || req.sessionPayload?.source === 'key') return res.status(403).json({ error: 'Use a trusted browser administrator session to change authentication settings' });
   if (req.body.requireDeviceKeys && !stmts.countApiKeysForUser.get(req.userId).c) return res.status(400).json({ error: 'Create and save a device key before requiring authentication' });
   setRequireDeviceKeys(req.body.requireDeviceKeys);
-  if (req.authMethod !== 'proxy') setSessionCookie(req, res, req.userId, 'setup');
+  if (req.authMethod !== 'proxy') setSessionCookie(req, res, req.userId, req.body.requireDeviceKeys ? 'setup' : 'local');
   const row = stmts.countApiKeysForUser.get(req.userId);
   res.json({
     requireDeviceKeys: getRequireDeviceKeys(),

@@ -41,6 +41,10 @@ test('authentication cannot be bypassed by requesting HTML, including public pag
   assert.match(exchange.headers.get('set-cookie'),/HttpOnly; SameSite=Lax/);
   assert.equal((await request('/api/state',{headers:{cookie}})).status,200);
   assert.equal((await request('/api/auth/settings',{method:'PUT',headers:{cookie},body:{requireDeviceKeys:false}})).status,403);
+  for (const headers of [{cookie},{authorization:`Bearer ${key.key}`}]) {
+    assert.equal((await request('/api/keys',{method:'POST',headers,body:{name:'Extra'}})).status,403);
+    assert.equal((await request('/api/keys/'+key.id,{method:'DELETE',headers})).status,403);
+  }
   assert.equal((await request('/api/keys/'+key.id,{method:'DELETE',headers:proxy})).status,200);
   assert.equal((await request('/api/state',{headers:{cookie}})).status,401,'key revocation must revoke its browser session');
 });
@@ -115,6 +119,15 @@ test('email sanitization preserves layout but strips active attributes; SMTP ver
     assert.equal(transport.disableFileAccess,true);assert.equal(transport.disableUrlAccess,true);
     assert.ok(!/onclick|onerror|<script/.test(message.html)); assert.match(message.html,/<table>/);
   } finally { nodemailer.createTransport=original; }
+});
+test('private reads reject stale accounts before returning any household data',async()=>{
+  for (const path of ['/api/export','/api/keys','/api/auth/settings','/api/bills/invites','/api/sync/snapshot']) {
+    const stale = {...proxy,'X-BillHive-User':'bob'};
+    assert.equal((await request(path,{headers:stale})).status,409,path);
+    assert.equal((await request(path,{method:'HEAD',headers:stale})).status,409,path);
+    assert.equal((await request(path,{headers:{...proxy,'X-BillHive-User':'alice'}})).status,200,path);
+  }
+  assert.equal((await request('/api/export',{headers:{'X-BillHive-User':'alice'}})).status,401);
 });
 test('a browser with unsaved edits cannot write into a switched proxy account',async()=>{
   const res=await request('/api/state',{method:'PUT',headers:{...proxy,'X-BillHive-User':'bob'},body:{settings:{}}});
